@@ -215,6 +215,37 @@ const HomeScreen = () => {
     }, 150);
   };
 
+  const handleCentrarMiUbicacion = async () => {
+    try {
+      if (origin && mapRef.current) {
+        mapRef.current.animateToRegion(
+          {
+            latitude: origin.latitude,
+            longitude: origin.longitude,
+            latitudeDelta: 0.03,
+            longitudeDelta: 0.03,
+          },
+          700
+        );
+      } else {
+        await getLocationPermission();
+        if (origin && mapRef.current) {
+          mapRef.current.animateToRegion(
+            {
+              latitude: origin.latitude,
+              longitude: origin.longitude,
+              latitudeDelta: 0.03,
+              longitudeDelta: 0.03,
+            },
+            700
+          );
+        }
+      }
+    } catch (e) {
+      console.log("Error al centrar mi ubicación:", e);
+    }
+  };
+
   const handleNavegarSucursal = (branch) => {
     if (!branch) return;
     const url = `https://www.google.com/maps/dir/?api=1&destination=${branch.latlng.latitude},${branch.latlng.longitude}`;
@@ -451,18 +482,52 @@ const HomeScreen = () => {
                     latitudeDelta: 0.45,
                     longitudeDelta: 0.45,
                   }}
+                  showsUserLocation={true}
+                  showsMyLocationButton={false}
                   showsCompass={true}
                 >
-                  {SUCURSALES_STATIC.map((sucursal) => (
+                  {/* Pines de Sucursales con Logo MRI personalizado */}
+                  {SUCURSALES_STATIC.map((sucursal) => {
+                    const isSelected = selectedBranch?.id === sucursal.id;
+                    return (
+                      <Marker
+                        key={sucursal.id}
+                        coordinate={sucursal.latlng}
+                        title={sucursal.title}
+                        description={sucursal.address}
+                        onPress={() => handleSelectBranch(sucursal)}
+                        anchor={{ x: 0.5, y: 1.0 }}
+                      >
+                        <View style={[styles.mriPinWrapper, isSelected && styles.mriPinWrapperSelected]}>
+                          <View style={[styles.mriPinBadge, isSelected && styles.mriPinBadgeSelected]}>
+                            <Image
+                              source={require("../assets/iconos/IMAGENLOGOMRISUC.png")}
+                              style={styles.mriPinImg}
+                              resizeMode="contain"
+                            />
+                          </View>
+                          <View style={[styles.mriPinPointer, isSelected && styles.mriPinPointerSelected]} />
+                        </View>
+                      </Marker>
+                    );
+                  })}
+
+                  {/* Ubicación actual de la persona en color verde esmeralda */}
+                  {origin && (
                     <Marker
-                      key={sucursal.id}
-                      coordinate={sucursal.latlng}
-                      title={sucursal.title}
-                      description={sucursal.address}
-                      pinColor={selectedBranch?.id === sucursal.id ? "#D32F2F" : "#000684"}
-                      onPress={() => handleSelectBranch(sucursal)}
-                    />
-                  ))}
+                      coordinate={origin}
+                      title="Tu Ubicación Actual"
+                      description="Te encuentras aquí"
+                      anchor={{ x: 0.5, y: 0.5 }}
+                    >
+                      <View style={styles.userPinWrapper}>
+                        <View style={styles.userPinHalo} />
+                        <View style={styles.userPinDot}>
+                          <Ionicons name="person" size={12} color="#FFFFFF" />
+                        </View>
+                      </View>
+                    </Marker>
+                  )}
                 </MapView>
 
                 {/* Badge indicadora sobre el mapa */}
@@ -472,6 +537,15 @@ const HomeScreen = () => {
                     {selectedBranch ? selectedBranch.shortName : "4 Sucursales Google Maps"}
                   </Text>
                 </View>
+
+                {/* Botón flotante para centrar en mi ubicación (verde) */}
+                <TouchableOpacity
+                  style={styles.mapBtnUserLocation}
+                  activeOpacity={0.85}
+                  onPress={handleCentrarMiUbicacion}
+                >
+                  <Ionicons name="locate" size={20} color="#059669" />
+                </TouchableOpacity>
 
                 {/* Botón flotante para abrir ruta real en Google Maps */}
                 <TouchableOpacity
@@ -850,6 +924,104 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 12,
     fontWeight: "bold",
+  },
+  mapBtnUserLocation: {
+    position: "absolute",
+    top: 12,
+    right: 12,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "#FFFFFF",
+    justifyContent: "center",
+    alignItems: "center",
+    elevation: 5,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 3,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+  },
+
+  // PINES PERSONALIZADOS CON LOGO MRI
+  mriPinWrapper: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  mriPinWrapperSelected: {
+    transform: [{ scale: 1.15 }],
+  },
+  mriPinBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 2,
+    borderColor: "#000684",
+    justifyContent: "center",
+    alignItems: "center",
+    elevation: 6,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3,
+  },
+  mriPinBadgeSelected: {
+    borderColor: "#E11D48",
+    backgroundColor: "#FFF1F2",
+    borderWidth: 2.5,
+  },
+  mriPinImg: {
+    width: 25,
+    height: 25,
+  },
+  mriPinPointer: {
+    width: 0,
+    height: 0,
+    borderLeftWidth: 6,
+    borderRightWidth: 6,
+    borderTopWidth: 7,
+    borderLeftColor: "transparent",
+    borderRightColor: "transparent",
+    borderTopColor: "#000684",
+    alignSelf: "center",
+    marginTop: -1,
+  },
+  mriPinPointerSelected: {
+    borderTopColor: "#E11D48",
+  },
+
+  // UBICACION DEL USUARIO (COLOR VERDE ESMERALDA)
+  userPinWrapper: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  userPinHalo: {
+    position: "absolute",
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "rgba(16, 185, 129, 0.25)",
+    borderWidth: 1.5,
+    borderColor: "rgba(16, 185, 129, 0.6)",
+  },
+  userPinDot: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: "#10B981",
+    borderWidth: 2,
+    borderColor: "#FFFFFF",
+    justifyContent: "center",
+    alignItems: "center",
+    elevation: 5,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 3,
   },
 
   // PROMPT CUANDO NO HAY SUCURSAL
