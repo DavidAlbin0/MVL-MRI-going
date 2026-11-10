@@ -2,18 +2,11 @@ import { ApolloClient, InMemoryCache, createHttpLink } from '@apollo/client';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { setContext } from '@apollo/client/link/context';
 import { onError } from '@apollo/client/link/error';
+import { getGraphqlUrl } from './apiConfig';
 
 const httpLink = createHttpLink({
-
-  //Imagen medica
-  //uri: 'http://mrimagenc.ddns.net:4000/graphql', 
-  //Sacmag (Cada tanto se debe de cambiar)
-  uri: 'http://192.168.0.124:4000/graphql',
-  //Casa
-  //uri: 'http://192.168.0.200:4000/graphql',
-  //MRI Visitantes (Se debe de cambiar)
-  //uri: 'http://192.168.11.2:4000/graphql'
-  //uri: 'http://192.168.15.121:4000/graphql'
+  // URL dinámica unificada basada en config/apiConfig.js
+  uri: getGraphqlUrl(),
 });
 
 const authLink = setContext(async (_, { headers }) => {

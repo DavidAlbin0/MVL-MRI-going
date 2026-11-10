@@ -14,19 +14,16 @@ import {
   Modal,
 } from "react-native";
 import Carousel from "react-native-snap-carousel";
+import MapView, { Marker, PROVIDER_GOOGLE } from "react-native-maps";
 import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
+import carouselService, { DEFAULT_CAROUSEL_DATA } from "../services/carouselService";
+import MriService from "../services/mriApi";
 
-const data = [
-  { id: 1, title: "CheckUps", image: "https://i.imgur.com/jrViBRq.jpeg" },
-  { id: 2, title: "Reembolsos", image: "https://i.imgur.com/Zktxl1j.jpeg" },
-  { id: 3, title: "Resonancias", image: "https://i.imgur.com/NqSHDQx.png" },
-  { id: 4, title: "Tomografías", image: "https://i.imgur.com/2XLVK0I.jpeg" },
-];
-
+const GOOGLE_MAPS_KEY = "AIzaSyAiWGXT0nzkQepeXYBnAcBf7fJdaq99Neo";
 const MAP_OVERVIEW_URL =
-  "https://static-maps.yandex.ru/1.x/?ll=-99.130000,18.820000&z=10&l=map&size=650,420&pt=-99.228793,18.925978,pm2rdm~-99.171207,18.898535,pm2rdm~-98.948435,18.816393,pm2rdm~-99.192552,18.617170,pm2rdm";
+  `https://maps.googleapis.com/maps/api/staticmap?center=18.82,-99.13&zoom=10&size=650x420&scale=2&maptype=roadmap&markers=color:red%7Clabel:C%7C18.925979,-99.228794&markers=color:blue%7Clabel:J%7C18.898535,-99.171207&markers=color:blue%7Clabel:U%7C18.816393,-98.948435&markers=color:blue%7Clabel:O%7C18.617170,-99.192552&key=${GOOGLE_MAPS_KEY}`;
 
 const SUCURSALES_STATIC = [
   {
@@ -40,7 +37,7 @@ const SUCURSALES_STATIC = [
     badge: "Matriz Principal",
     latlng: { latitude: 18.925978915069365, longitude: -99.22879388097707 },
     mapUrl:
-      "https://static-maps.yandex.ru/1.x/?ll=-99.228793,18.925978&z=15&l=map&size=650,420&pt=-99.228793,18.925978,pm2rdm",
+      `https://maps.googleapis.com/maps/api/staticmap?center=18.925979,-99.228794&zoom=16&size=650x420&scale=2&maptype=roadmap&markers=color:red%7C18.925979,-99.228794&key=${GOOGLE_MAPS_KEY}`,
   },
   {
     id: "jiutepec",
@@ -53,7 +50,7 @@ const SUCURSALES_STATIC = [
     badge: "Sucursal Oriente",
     latlng: { latitude: 18.898535, longitude: -99.171207 },
     mapUrl:
-      "https://static-maps.yandex.ru/1.x/?ll=-99.171207,18.898535&z=15&l=map&size=650,420&pt=-99.171207,18.898535,pm2rdm",
+      `https://maps.googleapis.com/maps/api/staticmap?center=18.898535,-99.171207&zoom=16&size=650x420&scale=2&maptype=roadmap&markers=color:red%7C18.898535,-99.171207&key=${GOOGLE_MAPS_KEY}`,
   },
   {
     id: "cuautla",
@@ -66,7 +63,7 @@ const SUCURSALES_STATIC = [
     badge: "Sucursal Cuautla",
     latlng: { latitude: 18.816393, longitude: -98.948435 },
     mapUrl:
-      "https://static-maps.yandex.ru/1.x/?ll=-98.948435,18.816393&z=15&l=map&size=650,420&pt=-98.948435,18.816393,pm2rdm",
+      `https://maps.googleapis.com/maps/api/staticmap?center=18.816393,-98.948435&zoom=16&size=650x420&scale=2&maptype=roadmap&markers=color:red%7C18.816393,-98.948435&key=${GOOGLE_MAPS_KEY}`,
   },
   {
     id: "jojutla",
@@ -79,12 +76,13 @@ const SUCURSALES_STATIC = [
     badge: "Sucursal Sur",
     latlng: { latitude: 18.617170, longitude: -99.192552 },
     mapUrl:
-      "https://static-maps.yandex.ru/1.x/?ll=-99.192552,18.617170&z=15&l=map&size=650,420&pt=-99.192552,18.617170,pm2rdm",
+      `https://maps.googleapis.com/maps/api/staticmap?center=18.617170,-99.192552&zoom=16&size=650x420&scale=2&maptype=roadmap&markers=color:red%7C18.617170,-99.192552&key=${GOOGLE_MAPS_KEY}`,
   },
 ];
 
 const HomeScreen = () => {
   const carouselRef = useRef(null);
+  const mapRef = useRef(null);
   const [isCarouselSnapping, setCarouselSnapping] = useState(false);
   const navigation = useNavigation();
   const [origin, setOrigin] = useState(null);
@@ -95,6 +93,24 @@ const HomeScreen = () => {
   const [modalSucursales, setModalSucursales] = useState(false);
   const [modalLoginPromo, setModalLoginPromo] = useState(false);
   const [refreshKey, setRefreshKey] = useState(Date.now());
+  const [carouselImages, setCarouselImages] = useState([]);
+
+  const cargarCarrusel = useCallback(async () => {
+    try {
+      const imagenes = await MriService.getBanners();
+      setCarouselImages(Array.isArray(imagenes) ? imagenes : []);
+    } catch (err) {
+      console.warn("Error cargando carrusel:", err);
+      setCarouselImages([]);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      cargarCarrusel();
+      setRefreshKey(Date.now());
+    }, [cargarCarrusel])
+  );
 
   useEffect(() => {
     setRefreshKey(Date.now());
@@ -171,6 +187,24 @@ const HomeScreen = () => {
     setSelectedBranch(branch);
     setModalSucursales(false);
 
+    if (mapRef.current) {
+      if (branch) {
+        mapRef.current.animateToRegion({
+          latitude: branch.latlng.latitude,
+          longitude: branch.latlng.longitude,
+          latitudeDelta: 0.02,
+          longitudeDelta: 0.02,
+        }, 600);
+      } else {
+        mapRef.current.animateToRegion({
+          latitude: 18.82,
+          longitude: -99.13,
+          latitudeDelta: 0.45,
+          longitudeDelta: 0.45,
+        }, 600);
+      }
+    }
+
     setTimeout(() => {
       if (scrollViewRef.current) {
         scrollViewRef.current.scrollTo({
@@ -212,10 +246,13 @@ const HomeScreen = () => {
   };
 
   const _renderItem = ({ item }) => {
+    const imageUrl = item?.image || item?.imageUri;
+    if (!imageUrl) return null;
+    const connector = imageUrl.includes('?') ? '&' : '?';
     return (
       <SafeAreaView>
         <Image
-          source={{ uri: `${item.image}?${refreshKey}` }}
+          source={{ uri: `${imageUrl}${connector}${refreshKey}` }}
           style={{
             height: Dimensions.get("window").width * 0.65,
             width: Dimensions.get("window").width,
@@ -238,20 +275,23 @@ const HomeScreen = () => {
             />
           </SafeAreaView>
 
-          {/* Carousel */}
-          <SafeAreaView style={styles.backg}>
-            <Carousel
-              ref={carouselRef}
-              data={data}
-              renderItem={_renderItem}
-              sliderWidth={Dimensions.get("window").width}
-              itemWidth={Dimensions.get("window").width}
-              autoplay={true}
-              autoplayInterval={4000}
-              lockScrollWhileSnapping={true}
-              onSnapToItem={handleSnapToItem}
-            />
-          </SafeAreaView>
+          {/* Carousel: se muestra únicamente si el microservicio tiene al menos 1 banner */}
+          {carouselImages && carouselImages.length > 0 && (
+            <SafeAreaView style={styles.backg}>
+              <Carousel
+                ref={carouselRef}
+                data={carouselImages}
+                renderItem={_renderItem}
+                sliderWidth={Dimensions.get("window").width}
+                itemWidth={Dimensions.get("window").width}
+                autoplay={carouselImages.length > 1}
+                autoplayInterval={4000}
+                loop={carouselImages.length > 1}
+                lockScrollWhileSnapping={true}
+                onSnapToItem={handleSnapToItem}
+              />
+            </SafeAreaView>
+          )}
 
           {/* Compact Green WhatsApp Button */}
           <View style={styles.whaty}>
@@ -399,39 +439,57 @@ const HomeScreen = () => {
                 )}
               </View>
 
-              {/* MAPA REAL EN VIVO CON CALLES Y DIRECCIONES REALES */}
-              <TouchableOpacity
-                style={styles.realMapImageWrap}
-                activeOpacity={0.92}
-                onPress={() => {
-                  const target = selectedBranch || SUCURSALES_STATIC[0];
-                  handleNavegarSucursal(target);
-                }}
-              >
-                <Image
-                  source={{ uri: selectedBranch ? selectedBranch.mapUrl : MAP_OVERVIEW_URL }}
+              {/* MAPA GOOGLE EN VIVO INTERACTIVO CON PINES Y CALLES REALES */}
+              <View style={styles.realMapImageWrap}>
+                <MapView
+                  ref={mapRef}
+                  provider={PROVIDER_GOOGLE}
                   style={styles.realMapImg}
-                  resizeMode="cover"
-                />
+                  initialRegion={{
+                    latitude: 18.82,
+                    longitude: -99.13,
+                    latitudeDelta: 0.45,
+                    longitudeDelta: 0.45,
+                  }}
+                  showsCompass={true}
+                >
+                  {SUCURSALES_STATIC.map((sucursal) => (
+                    <Marker
+                      key={sucursal.id}
+                      coordinate={sucursal.latlng}
+                      title={sucursal.title}
+                      description={sucursal.address}
+                      pinColor={selectedBranch?.id === sucursal.id ? "#D32F2F" : "#000684"}
+                      onPress={() => handleSelectBranch(sucursal)}
+                    />
+                  ))}
+                </MapView>
 
-                {/* Badge indicadora sobre la imagen del mapa */}
+                {/* Badge indicadora sobre el mapa */}
                 <View style={styles.mapPinOverlay}>
                   <Ionicons name="location" size={14} color="#FFFFFF" style={{ marginRight: 4 }} />
                   <Text style={styles.mapPinOverlayText}>
-                    {selectedBranch ? selectedBranch.shortName : "4 Sucursales MRI"}
+                    {selectedBranch ? selectedBranch.shortName : "4 Sucursales Google Maps"}
                   </Text>
                 </View>
 
                 {/* Botón flotante para abrir ruta real en Google Maps */}
-                <View style={styles.mapOpenGpsFloating}>
+                <TouchableOpacity
+                  style={styles.mapOpenGpsFloating}
+                  activeOpacity={0.88}
+                  onPress={() => {
+                    const target = selectedBranch || SUCURSALES_STATIC[0];
+                    handleNavegarSucursal(target);
+                  }}
+                >
                   <Ionicons name="navigate-circle" size={17} color="#FFFFFF" style={{ marginRight: 6 }} />
                   <Text style={styles.mapOpenGpsFloatingText}>
                     {selectedBranch
                       ? `Cómo llegar a ${selectedBranch.shortName} (GPS)`
                       : "Abrir Matriz en Google Maps"}
                   </Text>
-                </View>
-              </TouchableOpacity>
+                </TouchableOpacity>
+              </View>
             </View>
 
             {/* Tarjeta de información de la sucursal seleccionada */}
@@ -506,7 +564,7 @@ const HomeScreen = () => {
               <View style={styles.branchEmptyPrompt}>
                 <Ionicons name="information-circle-outline" size={20} color="#000684" style={{ marginRight: 8, marginTop: 1 }} />
                 <Text style={styles.branchEmptyPromptText}>
-                  Toca una sucursal en el mapa de prueba o en los botones para consultar horarios, teléfono y cómo llegar.
+                  Toca una sucursal en el mapa o en los botones para consultar horarios, teléfono y cómo llegar.
                 </Text>
               </View>
             )}

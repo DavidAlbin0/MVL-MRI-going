@@ -16,6 +16,7 @@ import { Picker } from "@react-native-picker/picker";
 import { gql, useMutation, useLazyQuery } from "@apollo/client";
 import { useNavigation } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
+import MriService from "../services/mriApi";
 
 const CREAR_USUARIO = gql`
   mutation crearUsuario($input: UsuarioInput) {

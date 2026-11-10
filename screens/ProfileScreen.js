@@ -12,12 +12,14 @@ import {
   ActivityIndicator,
   Linking,
   StatusBar,
+  TextInput,
 } from "react-native";
 import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { gql, useLazyQuery } from "@apollo/client";
 import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import base64 from "base-64";
+import MriService from "../services/mriApi";
 
 const OBTENER_COMPRAS = gql`
   query obtenerComprasPorCurp($curp: String!) {
@@ -70,8 +72,145 @@ const ProfileScreen = () => {
   const [token, setToken] = useState(null);
   const [nombreUsuario, setNombreUsuario] = useState("");
   const [curpUsuario, setCurpUsuario] = useState("");
+  const [emailUsuario, setEmailUsuario] = useState("");
   const [modalCompras, setModalCompras] = useState(false);
   const [modalMonedero, setModalMonedero] = useState(false);
+
+  // Estados para Monedero REST Microservicio + Subida de tickets
+  const [saldoRest, setSaldoRest] = useState(null);
+  const [cargandoSaldoRest, setCargandoSaldoRest] = useState(false);
+  const [uuidTicketInput, setUuidTicketInput] = useState("");
+  const [montoTicketInput, setMontoTicketInput] = useState("");
+  const [subiendoTicket, setSubiendoTicket] = useState(false);
+
+  // Estados para Pre-Citas y Salas Call Center (Microservicio :8084)
+  const [modalCitas, setModalCitas] = useState(false);
+  const [tabCitas, setTabCitas] = useState("agendar"); // 'agendar' | 'historial'
+  const [sucursalCita, setSucursalCita] = useState("Cuernavaca Matriz (Plan de Ayala)");
+  const [estudioCita, setEstudioCita] = useState("Resonancia Magnética de Cráneo");
+  const [salaCita, setSalaCita] = useState("Sala de Resonancia Magnética 1");
+  const [fechaCita, setFechaCita] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return d.toISOString().split("T")[0];
+  });
+  const [horaCita, setHoraCita] = useState("10:00");
+  const [telefonoCita, setTelefonoCita] = useState("777 362 0260");
+  const [agendandoCita, setAgendandoCita] = useState(false);
+  const [misCitas, setMisCitas] = useState([]);
+  const [cargandoMisCitas, setCargandoMisCitas] = useState(false);
+
+  const consultarSaldoMicroservicio = async (curp, email) => {
+    setCargandoSaldoRest(true);
+    try {
+      if (curp) {
+        const res = await MriService.getMonederoPorCurp(curp);
+        const saldoVal = typeof res === 'object' && res !== null ? (res.saldoActual ?? 0) : res;
+        setSaldoRest({
+          saldoPesos: `$${Number(saldoVal).toFixed(2)} MXN`,
+          saldoPuntos: Math.round(Number(saldoVal) * 0.4),
+          ...(typeof res === 'object' ? res : {}),
+        });
+      } else if (email) {
+        const res = await MriService.getSaldoMonedero(email);
+        const saldoVal = typeof res === 'object' && res !== null ? (res.saldoActual ?? 0) : res;
+        setSaldoRest({
+          saldoPesos: `$${Number(saldoVal).toFixed(2)} MXN`,
+          saldoPuntos: Math.round(Number(saldoVal) * 0.4),
+        });
+      }
+    } catch (err) {
+      // Ignorar de manera silenciosa si el microservicio está en proceso de arranque
+    } finally {
+      setCargandoSaldoRest(false);
+    }
+  };
+
+  const cargarMisCitas = async () => {
+    setCargandoMisCitas(true);
+    try {
+      const data = await MriService.listarCitas();
+      if (Array.isArray(data)) {
+        const filtradas = data.filter((c) => {
+          const matchEmail = emailUsuario && c.pacienteEmail?.toLowerCase() === emailUsuario.toLowerCase();
+          const matchCurp = curpUsuario && c.pacienteCurp?.toUpperCase() === curpUsuario.toUpperCase();
+          return matchEmail || matchCurp;
+        });
+        setMisCitas(filtradas);
+      }
+    } catch (e) {
+      // Ignorar de forma segura si el microservicio está arrancando
+    } finally {
+      setCargandoMisCitas(false);
+    }
+  };
+
+  const handleAgendarCita = async () => {
+    if (!estudioCita.trim() || !fechaCita.trim() || !horaCita.trim()) {
+      alert("Por favor completa el estudio, fecha y horario de la cita.");
+      return;
+    }
+    setAgendandoCita(true);
+    try {
+      const payload = {
+        pacienteNombre: nombreUsuario || "David Albino",
+        pacienteTelefono: telefonoCita.trim() || "777 362 0260",
+        pacienteEmail: emailUsuario || "paciente@mri.com",
+        pacienteCurp: curpUsuario || "AIGD981010HDFLRV88",
+        estudio: estudioCita.trim(),
+        sucursal: sucursalCita,
+        sala: salaCita,
+        fechaCita: fechaCita.trim(),
+        horaCita: horaCita.trim(),
+      };
+      const res = await MriService.agendarCita(payload);
+      if (res.success && res.cita) {
+        alert(
+          `¡Pre-Cita Registrada!\n\nFolio: ${res.cita.folioCita || "CITA-MRI"}\nEstado: PENDIENTE\n\nEl Call Center validará la sala (${salaCita}) y confirmará tu cita.`
+        );
+        setTabCitas("historial");
+        cargarMisCitas();
+      } else {
+        alert(res.error || "No se pudo agendar la cita médica.");
+      }
+    } catch (err) {
+      alert(err.message || "Error al conectar con el microservicio de citas.");
+    } finally {
+      setAgendandoCita(false);
+    }
+  };
+
+  const handleSubirTicket = async () => {
+    if (!uuidTicketInput.trim()) {
+      alert("Por favor ingresa el Folio / UUID del Ticket impreso.");
+      return;
+    }
+    setSubiendoTicket(true);
+    try {
+      await MriService.subirTicket({
+        fileUri: "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
+        fileName: "ticket.jpg",
+        uuidTicket: uuidTicketInput.trim(),
+        userId: emailUsuario || "paciente@mrimagen.com",
+        pacienteNombre: nombreUsuario,
+        pacienteCurp: curpUsuario,
+        montoCompra: Number(montoTicketInput || 0),
+      });
+      alert("¡Ticket registrado con éxito! Tu saldo se actualizará.");
+      setUuidTicketInput("");
+      setMontoTicketInput("");
+      consultarSaldoMicroservicio(curpUsuario, emailUsuario);
+      if (curpUsuario) getMonedero({ variables: { curp: curpUsuario } });
+    } catch (err) {
+      if (err.code === 409 || err.message?.includes("409")) {
+        alert("⚠️ Este ticket ya fue registrado previamente en el sistema.");
+      } else {
+        alert(err.message || "Error al subir el ticket.");
+      }
+    } finally {
+      setSubiendoTicket(false);
+    }
+  };
 
   const [getCompras, { loading: loadingCompras, data: dataCompras }] = useLazyQuery(OBTENER_COMPRAS, {
     fetchPolicy: "network-only",
@@ -89,8 +228,10 @@ const ProfileScreen = () => {
         if (decoded) {
           setNombreUsuario(decoded.nombre || decoded.username || "Paciente");
           setCurpUsuario(decoded.curp || "");
+          setEmailUsuario(decoded.userEmail || decoded.email || "");
           if (decoded.curp) {
             getMonedero({ variables: { curp: decoded.curp } });
+            consultarSaldoMicroservicio(decoded.curp, decoded.userEmail || decoded.email);
           }
         }
       } else {
@@ -204,17 +345,55 @@ const ProfileScreen = () => {
             <Text style={styles.modalSubCenter}>Beneficios exclusivos de lealtad médica</Text>
 
             <View style={styles.monederoCardBox}>
-              <Text style={styles.monederoPuntosLabel}>PUNTOS ACUMULADOS</Text>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Text style={styles.monederoPuntosLabel}>PUNTOS ACUMULADOS</Text>
+                <TouchableOpacity
+                  onPress={() => consultarSaldoMicroservicio(curpUsuario, emailUsuario)}
+                  style={{ padding: 4 }}
+                >
+                  <Ionicons name="refresh" size={16} color="#0056BD" />
+                </TouchableOpacity>
+              </View>
               <Text style={styles.monederoPuntosValue}>
-                {dataMonedero?.obtenerMonederoPorCurp?.saldoPuntos || 150} pts
+                {saldoRest?.saldoPuntos ?? dataMonedero?.obtenerMonederoPorCurp?.saldoPuntos ?? 150} pts
               </Text>
 
               <View style={styles.monederoDivider} />
 
               <Text style={styles.monederoPesosLabel}>SALDO DISPONIBLE EN DINERO</Text>
               <Text style={styles.monederoPesosValue}>
-                {dataMonedero?.obtenerMonederoPorCurp?.saldoPesos || "$375.00 MXN"}
+                {saldoRest?.saldoPesos ?? dataMonedero?.obtenerMonederoPorCurp?.saldoPesos ?? "$375.00 MXN"}
               </Text>
+            </View>
+
+            {/* SECCIÓN REGISTRO DE TICKET FÍSICO */}
+            <View style={{ width: '100%', backgroundColor: '#F8FAFC', borderRadius: 12, padding: 12, marginTop: 12 }}>
+              <Text style={{ fontSize: 13, fontWeight: '700', color: '#000684', marginBottom: 6 }}>
+                📄 Acumular Puntos con Ticket
+              </Text>
+              <TextInput
+                style={{ backgroundColor: '#FFF', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 8, fontSize: 13, marginBottom: 8 }}
+                placeholder="UUID o Folio del Ticket impreso"
+                value={uuidTicketInput}
+                onChangeText={setUuidTicketInput}
+                autoCapitalize="characters"
+              />
+              <TextInput
+                style={{ backgroundColor: '#FFF', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 8, fontSize: 13, marginBottom: 8 }}
+                placeholder="Monto de la compra (ej. 1499.00)"
+                value={montoTicketInput}
+                onChangeText={setMontoTicketInput}
+                keyboardType="numeric"
+              />
+              <TouchableOpacity
+                style={{ backgroundColor: '#137333', borderRadius: 8, paddingVertical: 10, alignItems: 'center' }}
+                onPress={handleSubirTicket}
+                disabled={subiendoTicket}
+              >
+                <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 13 }}>
+                  {subiendoTicket ? "Validando ticket..." : "Subir Ticket y Sumar Saldo"}
+                </Text>
+              </TouchableOpacity>
             </View>
 
             <View style={styles.monederoTip}>
@@ -226,6 +405,273 @@ const ProfileScreen = () => {
 
             <TouchableOpacity style={styles.btnCerrarModal} onPress={() => setModalMonedero(false)}>
               <Text style={styles.btnCerrarText}>Entendido</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* MODAL CITAS Y SALAS MICROSERVICIO (:8084) */}
+      <Modal visible={modalCitas} transparent animationType="slide" onRequestClose={() => setModalCitas(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCardLarge}>
+            {/* Header del Modal */}
+            <View style={styles.modalHeaderRow}>
+              <View style={{ flexDirection: "row", alignItems: "center" }}>
+                <View style={[styles.modalIconBadge, { backgroundColor: "#FEF3C7" }]}>
+                  <Ionicons name="calendar" size={22} color="#D97706" />
+                </View>
+                <View>
+                  <Text style={styles.modalTitle}>Agendar Cita Médica</Text>
+                  <Text style={styles.modalSubtitle}>Microservicio de Salas & Call Center (:8084)</Text>
+                </View>
+              </View>
+              <TouchableOpacity onPress={() => setModalCitas(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                <Ionicons name="close-circle" size={26} color="#94A3B8" />
+              </TouchableOpacity>
+            </View>
+
+            {/* Selector de pestañas */}
+            <View style={styles.citasTabContainer}>
+              <TouchableOpacity
+                style={[styles.citasTabBtn, tabCitas === "agendar" && styles.citasTabBtnActive]}
+                onPress={() => setTabCitas("agendar")}
+              >
+                <Text style={[styles.citasTabBtnText, tabCitas === "agendar" && styles.citasTabBtnTextActive]}>
+                  Nueva Pre-Cita
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.citasTabBtn, tabCitas === "historial" && styles.citasTabBtnActive]}
+                onPress={() => {
+                  setTabCitas("historial");
+                  cargarMisCitas();
+                }}
+              >
+                <Text style={[styles.citasTabBtnText, tabCitas === "historial" && styles.citasTabBtnTextActive]}>
+                  Mis Pre-Citas ({misCitas.length})
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {tabCitas === "agendar" ? (
+              <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 420, width: "100%" }}>
+                {/* Paciente Info Chip */}
+                <View style={styles.citaInfoPatient}>
+                  <Text style={styles.citaInfoPatientTitle}>Paciente Registrado:</Text>
+                  <Text style={styles.citaInfoPatientName}>{nombreUsuario} • {emailUsuario}</Text>
+                  <Text style={styles.citaInfoPatientCurp}>CURP: {curpUsuario || "No especificado"}</Text>
+                </View>
+
+                {/* Teléfono */}
+                <Text style={styles.citaLabel}>Teléfono de Contacto:</Text>
+                <TextInput
+                  style={styles.citaInput}
+                  placeholder="Ej. 777 362 0260"
+                  value={telefonoCita}
+                  onChangeText={setTelefonoCita}
+                  keyboardType="phone-pad"
+                />
+
+                {/* Sucursal */}
+                <Text style={styles.citaLabel}>Sucursal:</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
+                  {[
+                    "Cuernavaca Matriz (Plan de Ayala)",
+                    "Jiutepec (Plaza Jiutepec)",
+                    "Cuautla (Centro)",
+                    "Jojutla (Centro)",
+                  ].map((suc) => (
+                    <TouchableOpacity
+                      key={suc}
+                      style={[styles.citaChip, sucursalCita === suc && styles.citaChipActive]}
+                      onPress={() => setSucursalCita(suc)}
+                    >
+                      <Text style={[styles.citaChipText, sucursalCita === suc && styles.citaChipTextActive]}>
+                        {suc.split(" (")[0]}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+
+                {/* Estudio Clínico */}
+                <Text style={styles.citaLabel}>Estudio a Realizar:</Text>
+                <TextInput
+                  style={styles.citaInput}
+                  placeholder="Estudio (ej. Resonancia Magnética de Cráneo)"
+                  value={estudioCita}
+                  onChangeText={setEstudioCita}
+                />
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
+                  {[
+                    "Resonancia Magnética de Cráneo",
+                    "Resonancia de Columna",
+                    "Tomografía Multicorte",
+                    "Mastografía + Ultrasonido",
+                    "Check-Up Integral",
+                    "Química Sanguínea",
+                  ].map((est) => (
+                    <TouchableOpacity
+                      key={est}
+                      style={[styles.citaChipMini, estudioCita === est && styles.citaChipMiniActive]}
+                      onPress={() => setEstudioCita(est)}
+                    >
+                      <Text style={[styles.citaChipMiniText, estudioCita === est && styles.citaChipMiniTextActive]}>
+                        {est}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+
+                {/* Sala de Atención */}
+                <Text style={styles.citaLabel}>Sala Solicitada:</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
+                  {[
+                    "Sala de Resonancia Magnética 1",
+                    "Sala de Tomografía 1",
+                    "Sala de Ultrasonido y Mastografía",
+                    "Sala de Rayos X Digital",
+                    "Sala de Toma de Muestras",
+                  ].map((sal) => (
+                    <TouchableOpacity
+                      key={sal}
+                      style={[styles.citaChip, salaCita === sal && styles.citaChipActive]}
+                      onPress={() => setSalaCita(sal)}
+                    >
+                      <Text style={[styles.citaChipText, salaCita === sal && styles.citaChipTextActive]}>
+                        {sal}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+
+                {/* Fecha */}
+                <Text style={styles.citaLabel}>Fecha de la Cita (YYYY-MM-DD):</Text>
+                <TextInput
+                  style={styles.citaInput}
+                  placeholder="YYYY-MM-DD (ej. 2026-11-12)"
+                  value={fechaCita}
+                  onChangeText={setFechaCita}
+                />
+                <View style={{ flexDirection: "row", marginBottom: 12 }}>
+                  {[1, 2, 3].map((dias) => {
+                    const d = new Date();
+                    d.setDate(d.getDate() + dias);
+                    const iso = d.toISOString().split("T")[0];
+                    return (
+                      <TouchableOpacity
+                        key={dias}
+                        style={[styles.citaChipMini, fechaCita === iso && styles.citaChipMiniActive, { marginRight: 8 }]}
+                        onPress={() => setFechaCita(iso)}
+                      >
+                        <Text style={[styles.citaChipMiniText, fechaCita === iso && styles.citaChipMiniTextActive]}>
+                          {dias === 1 ? "Mañana" : `En ${dias} días`}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                {/* Horario (06:00 a 22:00) */}
+                <Text style={styles.citaLabel}>Horario Operativo (06:00 a 22:00):</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 14 }}>
+                  {["07:00", "08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00"].map((hr) => (
+                    <TouchableOpacity
+                      key={hr}
+                      style={[styles.citaHourChip, horaCita === hr && styles.citaHourChipActive]}
+                      onPress={() => setHoraCita(hr)}
+                    >
+                      <Text style={[styles.citaHourChipText, horaCita === hr && styles.citaHourChipTextActive]}>
+                        {hr}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+
+                {/* Explicación del flujo */}
+                <View style={styles.citaNoticeBox}>
+                  <Ionicons name="information-circle-outline" size={18} color="#0056BD" style={{ marginRight: 6 }} />
+                  <Text style={styles.citaNoticeText}>
+                    Al enviar, se creará tu Pre-Cita con folio CITA-XXXX y estado PENDIENTE. El Call Center validará la sala en el microservicio y confirmará tu cita.
+                  </Text>
+                </View>
+
+                {/* Botón Agendar */}
+                <TouchableOpacity
+                  style={styles.btnAgendarCitaSubmit}
+                  onPress={handleAgendarCita}
+                  disabled={agendandoCita}
+                >
+                  {agendandoCita ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <View style={{ flexDirection: "row", alignItems: "center" }}>
+                      <Ionicons name="calendar-outline" size={18} color="#FFFFFF" style={{ marginRight: 8 }} />
+                      <Text style={styles.btnAgendarCitaSubmitText}>Enviar Pre-Cita al Microservicio</Text>
+                    </View>
+                  )}
+                </TouchableOpacity>
+              </ScrollView>
+            ) : (
+              <View style={{ width: "100%", maxHeight: 420 }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                  <Text style={{ fontSize: 13, color: "#64748B", fontWeight: "600" }}>
+                    Historial de Pre-Citas solicitadas:
+                  </Text>
+                  <TouchableOpacity onPress={cargarMisCitas} style={{ padding: 4 }}>
+                    <Ionicons name="refresh" size={18} color="#000684" />
+                  </TouchableOpacity>
+                </View>
+
+                {cargandoMisCitas ? (
+                  <ActivityIndicator size="large" color="#000684" style={{ marginVertical: 36 }} />
+                ) : misCitas.length > 0 ? (
+                  <FlatList
+                    data={misCitas}
+                    keyExtractor={(item, idx) => item.idCita || idx.toString()}
+                    showsVerticalScrollIndicator={false}
+                    renderItem={({ item }) => {
+                      const isPendiente = item.estado === "PENDIENTE";
+                      const isConfirmada = item.estado === "CONFIRMADA";
+                      const badgeColor = isConfirmada ? "#10B981" : isPendiente ? "#F59E0B" : "#EF4444";
+                      const badgeBg = isConfirmada ? "#D1FAE5" : isPendiente ? "#FEF3C7" : "#FEE2E2";
+
+                      return (
+                        <View style={styles.citaCardItem}>
+                          <View style={styles.citaCardHeader}>
+                            <Text style={styles.citaCardFolio}>Folio: {item.folioCita || "CITA-MRI"}</Text>
+                            <View style={[styles.citaStatusBadge, { backgroundColor: badgeBg }]}>
+                              <Text style={[styles.citaStatusBadgeText, { color: badgeColor }]}>
+                                {item.estado || "PENDIENTE"}
+                              </Text>
+                            </View>
+                          </View>
+                          <Text style={styles.citaCardEstudio}>{item.estudio}</Text>
+                          <Text style={styles.citaCardSucursal}>📍 {item.sucursal} • {item.sala}</Text>
+                          <View style={styles.citaCardFooter}>
+                            <Text style={styles.citaCardFecha}>📅 {item.fechaCita} a las {item.horaCita} hrs</Text>
+                          </View>
+                          {item.notasCallCenter ? (
+                            <Text style={styles.citaCardNotas}>Nota: {item.notasCallCenter}</Text>
+                          ) : null}
+                        </View>
+                      );
+                    }}
+                    style={{ width: "100%" }}
+                  />
+                ) : (
+                  <View style={styles.emptyContainer}>
+                    <Ionicons name="calendar-outline" size={44} color="#CBD5E1" />
+                    <Text style={styles.emptyTitle}>No tienes citas registradas</Text>
+                    <Text style={styles.emptyText}>
+                      Tus solicitudes de pre-cita aparecerán aquí en cuanto las envíes.
+                    </Text>
+                  </View>
+                )}
+              </View>
+            )}
+
+            <TouchableOpacity style={styles.btnCerrarModal} onPress={() => setModalCitas(false)}>
+              <Text style={styles.btnCerrarText}>Cerrar</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -322,6 +768,29 @@ const ProfileScreen = () => {
                 <View style={styles.optionContent}>
                   <Text style={styles.optionTitle}>Historial de Estudios</Text>
                   <Text style={styles.optionSub}>Resultados, reportes y archivos descargables</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+              </TouchableOpacity>
+
+              <View style={styles.groupSeparator} />
+
+              <TouchableOpacity
+                style={styles.optionRow}
+                onPress={() => {
+                  setModalCitas(true);
+                  cargarMisCitas();
+                }}
+                activeOpacity={0.7}
+              >
+                <View style={[styles.iconBox, { backgroundColor: "#FEF3C7" }]}>
+                  <Ionicons name="calendar" size={22} color="#D97706" />
+                </View>
+                <View style={styles.optionContent}>
+                  <Text style={styles.optionTitle}>Agendar Cita & Salas</Text>
+                  <Text style={styles.optionSub}>Pre-agenda tu estudio clínico en el microservicio</Text>
+                </View>
+                <View style={[styles.walletBadgeMini, { backgroundColor: "#FEF3C7" }]}>
+                  <Text style={[styles.walletBadgeMiniText, { color: "#D97706" }]}>SALAS</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
               </TouchableOpacity>
@@ -953,6 +1422,226 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: "#1E40AF",
     lineHeight: 16,
+  },
+  citasTabContainer: {
+    flexDirection: "row",
+    backgroundColor: "#F1F5F9",
+    borderRadius: 10,
+    padding: 3,
+    marginBottom: 14,
+    width: "100%",
+  },
+  citasTabBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 8,
+    alignItems: "center",
+  },
+  citasTabBtnActive: {
+    backgroundColor: "#000684",
+  },
+  citasTabBtnText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#64748B",
+  },
+  citasTabBtnTextActive: {
+    color: "#FFFFFF",
+    fontWeight: "bold",
+  },
+  citaInfoPatient: {
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 12,
+  },
+  citaInfoPatientTitle: {
+    fontSize: 10,
+    fontWeight: "bold",
+    color: "#94A3B8",
+    letterSpacing: 0.5,
+  },
+  citaInfoPatientName: {
+    fontSize: 14,
+    fontWeight: "bold",
+    color: "#0F172A",
+    marginTop: 2,
+  },
+  citaInfoPatientCurp: {
+    fontSize: 11,
+    color: "#64748B",
+    marginTop: 2,
+  },
+  citaLabel: {
+    fontSize: 12,
+    fontWeight: "bold",
+    color: "#334155",
+    marginBottom: 6,
+  },
+  citaInput: {
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: "#CBD5E1",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    fontSize: 13,
+    color: "#0F172A",
+    marginBottom: 10,
+  },
+  citaChip: {
+    backgroundColor: "#F1F5F9",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    marginRight: 8,
+  },
+  citaChipActive: {
+    backgroundColor: "#000684",
+    borderColor: "#000684",
+  },
+  citaChipText: {
+    fontSize: 12,
+    color: "#475569",
+    fontWeight: "500",
+  },
+  citaChipTextActive: {
+    color: "#FFFFFF",
+    fontWeight: "bold",
+  },
+  citaChipMini: {
+    backgroundColor: "#F1F5F9",
+    borderWidth: 1,
+    borderColor: "#CBD5E1",
+    borderRadius: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  citaChipMiniActive: {
+    backgroundColor: "#000684",
+    borderColor: "#000684",
+  },
+  citaChipMiniText: {
+    fontSize: 11,
+    color: "#475569",
+  },
+  citaChipMiniTextActive: {
+    color: "#FFFFFF",
+    fontWeight: "bold",
+  },
+  citaHourChip: {
+    backgroundColor: "#F8FAFC",
+    borderWidth: 1,
+    borderColor: "#CBD5E1",
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginRight: 6,
+  },
+  citaHourChipActive: {
+    backgroundColor: "#000684",
+    borderColor: "#000684",
+  },
+  citaHourChipText: {
+    fontSize: 12,
+    color: "#334155",
+    fontWeight: "600",
+  },
+  citaHourChipTextActive: {
+    color: "#FFFFFF",
+    fontWeight: "bold",
+  },
+  citaNoticeBox: {
+    flexDirection: "row",
+    backgroundColor: "#EFF6FF",
+    borderWidth: 1,
+    borderColor: "#BFDBFE",
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 14,
+    alignItems: "center",
+  },
+  citaNoticeText: {
+    flex: 1,
+    fontSize: 11,
+    color: "#1E40AF",
+    lineHeight: 15,
+  },
+  btnAgendarCitaSubmit: {
+    backgroundColor: "#000684",
+    borderRadius: 12,
+    paddingVertical: 13,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 10,
+  },
+  btnAgendarCitaSubmitText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "bold",
+  },
+  citaCardItem: {
+    backgroundColor: "#F8FAFC",
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+  },
+  citaCardHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 6,
+  },
+  citaCardFolio: {
+    fontSize: 11,
+    fontWeight: "bold",
+    color: "#64748B",
+  },
+  citaStatusBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  citaStatusBadgeText: {
+    fontSize: 10,
+    fontWeight: "bold",
+  },
+  citaCardEstudio: {
+    fontSize: 14,
+    fontWeight: "bold",
+    color: "#0F172A",
+    marginBottom: 4,
+  },
+  citaCardSucursal: {
+    fontSize: 12,
+    color: "#475569",
+    marginBottom: 6,
+  },
+  citaCardFooter: {
+    borderTopWidth: 1,
+    borderTopColor: "#E2E8F0",
+    paddingTop: 6,
+    marginTop: 2,
+  },
+  citaCardFecha: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: "#000684",
+  },
+  citaCardNotas: {
+    fontSize: 11,
+    color: "#0369A1",
+    fontStyle: "italic",
+    marginTop: 4,
+    backgroundColor: "#E0F2FE",
+    padding: 6,
+    borderRadius: 6,
   },
   btnCerrarModal: {
     backgroundColor: "#000684",

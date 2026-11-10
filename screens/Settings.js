@@ -21,6 +21,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import base64 from 'base-64';
 import { useForceUpdate } from '../Components/useForceUpdate';
+import MriService from '../services/mriApi';
 
 const AUTENTICAR_USER = gql`
   mutation autenticarUsuario($input: AutenticarInput) {
@@ -138,24 +139,29 @@ const Settings = () => {
       const { data } = await autenticarUsuario({
         variables: {
           input: {
-            email: email.trim(),
-            password,
+            email: email.trim().toLowerCase(),
+            password: password.trim(),
           },
         },
       });
 
-      const tokenRecibido = data.autenticarUsuario.token;
+      const tokenRecibido = data?.autenticarUsuario?.token;
+
+      if (!tokenRecibido) {
+        throw new Error('Credenciales incorrectas o servidor no disponible.');
+      }
+
       await AsyncStorage.setItem('token', tokenRecibido);
+      MriService.setAuthToken(tokenRecibido);
       setToken(tokenRecibido);
 
       const decoded = parseJwt(tokenRecibido);
       setUserData(decoded);
 
       setSessionLoadingText('Cargando expediente...');
-      setSessionLoadingSub('Sincronizando estudios y recursos clínicos...');
+      setSessionLoadingSub('Sincronizando recursos clínicos...');
       
-      // Pausa estratégica para permitir la precarga fluida de assets y queries
-      await new Promise((resolve) => setTimeout(resolve, 1400));
+      await new Promise((resolve) => setTimeout(resolve, 800));
 
       setSessionLoadingText('¡Bienvenido!');
       setSessionLoadingSub('Acceso concedido correctamente');
@@ -165,15 +171,14 @@ const Settings = () => {
       setLoading(false);
       forceUpdate();
 
-      if (tokenRecibido) {
-        navigation.navigate('Perfil');
-      }
+      navigation.navigate('Perfil');
     } catch (error) {
       console.log('Error de login:', error);
       setSessionLoading(false);
       setLoading(false);
       forceUpdate();
-      setMensaje('Credenciales incorrectas. Verifica tu correo y contraseña.');
+      const msg = error.graphQLErrors?.[0]?.message || error.networkError?.message || error.message;
+      setMensaje(msg || 'Error al iniciar sesión. Por favor, verifica tus credenciales.');
     }
   };
 

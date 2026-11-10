@@ -3,7 +3,9 @@ import { SafeAreaView, StyleSheet, TextInput, Text, Button, Image, ScrollView } 
 import { useNavigation } from '@react-navigation/native';
 import { gql, useMutation } from '@apollo/client';
 import { ApolloProvider } from '@apollo/client/react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import client from '../config/apollo';
+import MriService from '../services/mriApi';
 
 const AUTENTICAR_USER = gql`
   mutation autenticarUsuario($input: AutenticarInput)  {
@@ -23,7 +25,7 @@ const Settings = () => {
   const [autenticarUsuario] = useMutation(AUTENTICAR_USER);
  
   const handleSubmit = async () => {  
-    if(email === '' || password === '') {
+    if(email.trim() === '' || password === '') {
       setMensaje('Debes de completar todos los campos');
       return;
     }
@@ -35,28 +37,31 @@ const Settings = () => {
 
     try {
       const { data } = await autenticarUsuario({
-        variables:{
-            input:{
-              email,
-              password
-            }
-        }
+        variables: {
+          input: {
+            email: email.trim().toLowerCase(),
+            password: password.trim(),
+          },
+        },
       });
 
-      const token = data.autenticarUsuario.token;
+      const token = data?.autenticarUsuario?.token;
 
-      // Cambiado setMensaje(data.autenticarUsuario) a setMensaje(null)
+      if (!token) {
+        throw new Error('Credenciales incorrectas o servidor no disponible.');
+      }
+
       setMensaje(null);
+      await AsyncStorage.setItem('token', token);
+      MriService.setAuthToken(token);
 
-      // Si la autenticación es exitosa, navegamos a 'ProfileScreen'
       navigation.navigate('Perfil');
-
-      console.log('Token:', token);
+      console.log('Token guardado con éxito en Login.js:', token);
       
     } catch (error) {
-      console.log(error);
-      // En caso de error, mostramos un mensaje de error
-      setMensaje('Error al iniciar sesión. Por favor, verifica tus credenciales.');
+      console.log('Error login:', error);
+      const msg = error.graphQLErrors?.[0]?.message || error.networkError?.message || error.message;
+      setMensaje(msg || 'Error al iniciar sesión. Por favor, verifica tus credenciales.');
     }
   };
 
@@ -71,6 +76,8 @@ const Settings = () => {
           <TextInput
             style={styles.input}
             autoCompleteType="email"
+            keyboardType="email-address"
+            autoCapitalize="none"
             placeholder="Correo@example.com"
             onChangeText={texto => setEmail(texto)}
           />

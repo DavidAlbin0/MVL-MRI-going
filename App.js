@@ -32,6 +32,7 @@ import AllProducts from "./screens/Products/AllProducts";
 import PromoDesc from "./screens/PromoDesc";
 import RestablecerContra from "./screens/RestablecerContra";
 import * as Notifications from "expo-notifications";
+import MriService from "./services/mriApi";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -251,6 +252,9 @@ function App() {
       }
       const tokenData = await Notifications.getExpoPushTokenAsync();
       console.log("Expo Push Token:", tokenData.data);
+      // Registrar el token en el microservicio de Notificaciones NestJS
+      const tokenSesion = await AsyncStorage.getItem("token");
+      MriService.registrarExpoToken(tokenSesion || "dispositivo-mri", tokenData.data);
     } catch (err) {
       console.log("Notificaciones no configuradas en entorno local:", err.message);
     }

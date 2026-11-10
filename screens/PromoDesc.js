@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
@@ -14,141 +14,17 @@ import {
   StatusBar,
   SafeAreaView,
   RefreshControl,
+  ActivityIndicator,
 } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import MriService, { formatCodigo16 } from '../services/mriApi';
 
-// Catálogo de promociones con información médica detallada
-const PROMOS_DATA = [
-  {
-    id: '1',
-    title: 'Resonancia Magnética Especializada',
-    category: 'Resonancias',
-    discount: '25% OFF',
-    discountBadgeColor: '#D32F2F',
-    originalPrice: '$4,200 MXN',
-    promoPrice: '$3,150 MXN',
-    code: 'MRI-RESO25',
-    image: 'https://i.imgur.com/1REXXBB.jpg',
-    validity: 'Válido todo el mes',
-    description:
-      'Descuento especial en resonancia de columna, cráneo, rodilla u hombro en equipos de alta resolución. Incluye interpretación médica certificada.',
-    features: [
-      'Resonador de última generación',
-      'Entrega digital de imágenes y reporte en 24h',
-      'Atención personalizada por médicos radiólogos',
-      'Válido en sucursales Cuernavaca, Jojutla y Jiutepec',
-    ],
-    prepNotes: 'Requiere cita previa. Mencionar si cuenta con implantes metálicos o marcapasos.',
-  },
-  {
-    id: '2',
-    title: 'Check-Up Preventivo Integral',
-    category: 'Check-Ups',
-    discount: 'PAQUETE ESPECIAL',
-    discountBadgeColor: '#137333',
-    originalPrice: '$1,950 MXN',
-    promoPrice: '$1,399 MXN',
-    code: 'MRI-CHECKUP',
-    image: 'https://i.imgur.com/gqVK9eE.jpg',
-    validity: 'Lunes a Sábado',
-    description:
-      'Paquete preventivo que combina análisis de laboratorio completo y radiografía de tórax para conocer tu estado de salud general.',
-    features: [
-      'Biometría hemática completa (laboratorio)',
-      'Química sanguínea de 6 elementos',
-      'Examen General de Orina (EGO)',
-      'Radiografía de Tórax Digital',
-    ],
-    prepNotes: 'Ayuno obligatorio de 8 a 10 horas antes de la toma de muestra matutina.',
-  },
-  {
-    id: '3',
-    title: 'Mastografía Digital + Ultrasonido',
-    category: 'Ultrasonidos',
-    discount: '2x1 CUIDADO FEMENINO',
-    discountBadgeColor: '#C2185B',
-    originalPrice: '$1,600 MXN',
-    promoPrice: '$999 MXN',
-    code: 'MRI-FEMME',
-    image: 'https://i.imgur.com/8oTBcUw.jpg',
-    validity: 'Mes de la Mujer y Prevención',
-    description:
-      'Estudio integral para la detección oportuna del cáncer de mama con tecnología digital de baja radiación y ultrasonido mamario.',
-    features: [
-      'Mastografía digital de alta definición',
-      'Ultrasonido mamario complementario bilateral',
-      'Diagnóstico clasificado bajo escala BI-RADS',
-      'Personal femenino especializado y trato digno',
-    ],
-    prepNotes: 'Presentarse sin desodorante, talco ni crema corporal en el área axilar y pecho.',
-  },
-  {
-    id: '4',
-    title: 'Tomografía Multicorte con Contraste',
-    category: 'Tomografías',
-    discount: '20% OFF',
-    discountBadgeColor: '#0056BD',
-    originalPrice: '$3,600 MXN',
-    promoPrice: '$2,880 MXN',
-    code: 'MRI-TOMO20',
-    image: 'https://i.imgur.com/J9qUC5W.jpg',
-    validity: 'Válido todo el mes',
-    description:
-      'Estudios tomográficos de cráneo, abdomen o tórax con reconstrucción 3D y cortes milimétricos para un diagnóstico de alta precisión.',
-    features: [
-      'Tomógrafo multicorte de alta velocidad',
-      'Reconstrucción tridimensional avanzada',
-      'CD/Acceso online a tus imágenes',
-      'Interpretación por especialista radiólogo',
-    ],
-    prepNotes: 'Si requiere medio de contraste, presentar estudio previo de creatinina sérica.',
-  },
-  {
-    id: '5',
-    title: 'Perfil Clínico y Químico Completo',
-    category: 'Laboratorio',
-    discount: '30% OFF',
-    discountBadgeColor: '#7B1FA2',
-    originalPrice: '$1,200 MXN',
-    promoPrice: '$840 MXN',
-    code: 'MRI-LAB30',
-    image: 'https://i.imgur.com/pvUvtVF.jpg',
-    validity: 'De 7:00 am a 11:00 am',
-    description:
-      'Monitorea colesterol, triglicéridos, glucosa, función hepática y renal con toma de muestra rápida y resultados el mismo día.',
-    features: [
-      'Perfil lipídico y metabólico completo',
-      'Resultados en línea descargables desde la app',
-      'Toma de muestra indolora por flebotomistas certificados',
-      'Consulta de resultados vía WhatsApp',
-    ],
-    prepNotes: 'Ayuno estricto de 8 horas previas a la toma de sangre.',
-  },
-  {
-    id: '6',
-    title: 'Ultrasonido Doppler Color Vascular',
-    category: 'Ultrasonidos',
-    discount: 'PRECIO ESPECIAL',
-    discountBadgeColor: '#E65100',
-    originalPrice: '$1,800 MXN',
-    promoPrice: '$1,299 MXN',
-    code: 'MRI-DOPPLER',
-    image: 'https://i.imgur.com/b4BPimj.jpg',
-    validity: 'Vigencia de temporada',
-    description:
-      'Evaluación circulatoria no invasiva del flujo sanguíneo arterial y venoso en extremidades, carótidas o área abdominal.',
-    features: [
-      'Evaluación hemodinámica con Doppler color',
-      'Identificación de várices, trombos o insuficiencia',
-      'Estudio sin radiación ni molestias',
-      'Reporte impreso y digital con capturas clave',
-    ],
-    prepNotes: 'Ropa cómoda; para Doppler abdominal se requiere ayuno de 6 horas.',
-  },
-];
+// Catálogo vacío por defecto: solo se muestran las promociones del microservicio (:8084)
+const PROMOS_DATA = [];
 
-const CATEGORIES = ['Todos', 'Resonancias', 'Check-Ups', 'Ultrasonidos', 'Tomografías', 'Laboratorio'];
+const CATEGORIES = ['Todos', 'GLOBAL', 'PARTICULAR'];
 
 const PromoDesc = () => {
   const { width } = useWindowDimensions();
@@ -161,19 +37,107 @@ const PromoDesc = () => {
   const [copiedCode, setCopiedCode] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
 
+  // ── Estado del microservicio de Promociones ────────────────────
+  const [promos, setPromos] = useState([]);
+  const [loadingPromos, setLoadingPromos] = useState(false);
+
+  // ── Estado del código de 16 dígitos ───────────────────────────
+  const [userEmail, setUserEmail] = useState('');
+  const [userNombre, setUserNombre] = useState('');
+  const [userCurp, setUserCurp] = useState('');
+  const [modalCodigo, setModalCodigo] = useState(false);   // modal para mostrar el código
+  const [codigoGenerado, setCodigoGenerado] = useState(null);
+  const [generandoCodigo, setGenerandoCodigo] = useState(false);
+
+  // ── Estado de Mis Cupones ─────────────────────────────────────
+  const [modalCupones, setModalCupones] = useState(false);
+  const [cupones, setCupones] = useState([]);
+  const [loadingCupones, setLoadingCupones] = useState(false);
+
+  // ── Cargar datos del paciente desde el token ──────────────────
+  useEffect(() => {
+    const cargarPaciente = async () => {
+      try {
+        const token = await AsyncStorage.getItem('token');
+        if (!token) return;
+        const payload = JSON.parse(atob(token.split('.')[1]));
+        setUserEmail(payload.userEmail || payload.email || '');
+        setUserNombre(payload.nombre || '');
+        setUserCurp(payload.curp || '');
+      } catch {}
+    };
+    cargarPaciente();
+  }, []);
+
+  // ── Cargar promociones del microservicio ──────────────────────
+  const cargarPromos = useCallback(async () => {
+    setLoadingPromos(true);
+    try {
+      const data = await MriService.getPromocionesActivas();
+      setPromos(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.log('Error cargando promociones del microservicio:', err?.message);
+      setPromos([]);
+    } finally {
+      setLoadingPromos(false);
+    }
+  }, []);
+
+  // ── Generar código de 16 dígitos ──────────────────────────────
+  const handleGenerarCodigo = async (promo) => {
+    if (!userEmail) {
+      Alert.alert('Inicia Sesión', 'Debes iniciar sesión para obtener un código de descuento.');
+      return;
+    }
+    setGenerandoCodigo(true);
+    setSelectedPromo(promo);
+    try {
+      const result = await MriService.generarCodigoDescuento16Digitos({
+        idPromocion: promo.idPromocion || promo.id,
+        pacienteEmail: userEmail,
+        pacienteNombre: userNombre,
+        pacienteCurp: userCurp,
+      });
+      setCodigoGenerado(result);
+      setModalCodigo(true);
+      setModalVisible(false);
+    } catch (err) {
+      Alert.alert('Error', err.message || 'No se pudo generar el código. Inténtalo de nuevo.');
+    } finally {
+      setGenerandoCodigo(false);
+    }
+  };
+
+  // ── Abrir Mis Cupones ─────────────────────────────────────────
+  const handleAbrirCupones = async () => {
+    if (!userEmail) {
+      Alert.alert('Inicia Sesión', 'Debes iniciar sesión para ver tus cupones.');
+      return;
+    }
+    setModalCupones(true);
+    setLoadingCupones(true);
+    try {
+      const data = await MriService.misCodigosDescuento(userEmail);
+      setCupones(data);
+    } catch (err) {
+      Alert.alert('Error', err.message || 'No se pudieron cargar tus cupones.');
+    } finally {
+      setLoadingCupones(false);
+    }
+  };
+
   useFocusEffect(
     useCallback(() => {
       setRefreshKey(Date.now());
-    }, [])
+      cargarPromos();
+    }, [cargarPromos])
   );
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
     setRefreshKey(Date.now());
-    setTimeout(() => {
-      setRefreshing(false);
-    }, 600);
-  }, []);
+    cargarPromos().finally(() => setRefreshing(false));
+  }, [cargarPromos]);
 
   const handleCopyCode = (code) => {
     // Intento seguro de portapapeles sin dependencias externas
@@ -219,16 +183,17 @@ const PromoDesc = () => {
     });
   };
 
-  // Filtrado de promociones
-  const filteredPromos = PROMOS_DATA.filter((promo) => {
+  // Filtrado de promociones (únicamente las que vienen del microservicio)
+  const listaPromociones = promos;
+  const filteredPromos = listaPromociones.filter((promo) => {
     const matchesCategory =
-      selectedCategory === 'Todos' || promo.category === selectedCategory;
+      selectedCategory === 'Todos' || promo.category === selectedCategory || promo.tipo === selectedCategory;
     const matchesSearch =
       searchQuery.trim() === '' ||
-      promo.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      promo.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      promo.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      promo.code.toLowerCase().includes(searchQuery.toLowerCase());
+      (promo.title && promo.title.toLowerCase().includes(searchQuery.toLowerCase())) ||
+      (promo.description && promo.description.toLowerCase().includes(searchQuery.toLowerCase())) ||
+      (promo.category && promo.category.toLowerCase().includes(searchQuery.toLowerCase())) ||
+      (promo.code && promo.code.toLowerCase().includes(searchQuery.toLowerCase()));
     return matchesCategory && matchesSearch;
   });
 
@@ -266,16 +231,22 @@ const PromoDesc = () => {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#000684']} />}
       >
+        {/* BOTÓN MIS CUPONES */}
+        <TouchableOpacity
+          style={styles.btnMisCuponesHeader}
+          onPress={handleAbrirCupones}
+          activeOpacity={0.8}
+        >
+          <Ionicons name="ticket" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
+          <Text style={styles.btnMisCuponesHeaderText}>Ver Mis Cupones Generados</Text>
+        </TouchableOpacity>
+
         {/* HERO BANNER DESTACADO */}
         <View style={styles.heroCard}>
-          <Image
-            source={{ uri: `https://i.imgur.com/qTAL2nQ.png?${refreshKey}` }}
-            style={[styles.heroImage, { width: width - 32, height: (width - 32) * 0.44 }]}
-          />
           <View style={styles.heroOverlay}>
             <View style={styles.heroBadge}>
               <Ionicons name="flame" size={14} color="#FFF" style={{ marginRight: 4 }} />
-              <Text style={styles.heroBadgeText}>OFERTAS EXCLUSIVAS DEL MES</Text>
+              <Text style={styles.heroBadgeText}>OFERTAS Y BENEFICIOS MRI</Text>
             </View>
             <Text style={styles.heroTitle}>Ahorra en tus estudios de diagnóstico</Text>
             <Text style={styles.heroSubtitle}>Aplica tus cupones digitales directamente por WhatsApp o en ventanilla.</Text>
@@ -362,20 +333,18 @@ const PromoDesc = () => {
         </View>
 
         {/* LISTADO DE TARJETAS DE PROMOCIÓN */}
-        {filteredPromos.length === 0 ? (
+        {loadingPromos ? (
           <View style={styles.emptyContainer}>
-            <Ionicons name="pricetag-outline" size={48} color="#BDC3C7" />
-            <Text style={styles.emptyTitle}>No encontramos promociones</Text>
-            <Text style={styles.emptySubtitle}>Intenta con otra palabra clave o selecciona otra categoría.</Text>
-            <TouchableOpacity
-              style={styles.emptyButton}
-              onPress={() => {
-                setSearchQuery('');
-                setSelectedCategory('Todos');
-              }}
-            >
-              <Text style={styles.emptyButtonText}>Ver todas las promociones</Text>
-            </TouchableOpacity>
+            <ActivityIndicator size="large" color="#000684" />
+            <Text style={[styles.emptyTitle, { marginTop: 12 }]}>Consultando promociones...</Text>
+          </View>
+        ) : filteredPromos.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <Ionicons name="pricetag-outline" size={54} color="#BDC3C7" />
+            <Text style={styles.emptyTitle}>No hay promociones activas</Text>
+            <Text style={styles.emptySubtitle}>
+              Actualmente no hay promociones registradas en el microservicio. En cuanto des de alta una en el panel administrativo, aparecerá aquí automáticamente.
+            </Text>
           </View>
         ) : (
           filteredPromos.map((promo) => (
@@ -386,18 +355,24 @@ const PromoDesc = () => {
                 onPress={() => handleOpenPromoDetail(promo)}
                 style={styles.cardImageContainer}
               >
-                <Image
-                  source={{ uri: `${promo.image}?${refreshKey}` }}
-                  style={styles.promoCardImage}
-                />
+                {promo.image ? (
+                  <Image
+                    source={{ uri: `${promo.image}${promo.image.includes('?') ? '&' : '?'}${refreshKey}` }}
+                    style={styles.promoCardImage}
+                  />
+                ) : (
+                  <View style={[styles.promoCardImage, { backgroundColor: '#EEF2FF', justifyContent: 'center', alignItems: 'center' }]}>
+                    <Ionicons name="pricetag" size={44} color="#000684" />
+                  </View>
+                )}
                 {/* BADGE DESCUENTO */}
-                <View style={[styles.cardDiscountBadge, { backgroundColor: promo.discountBadgeColor }]}>
+                <View style={[styles.cardDiscountBadge, { backgroundColor: promo.discountBadgeColor || '#0056BD' }]}>
                   <Text style={styles.cardDiscountBadgeText}>{promo.discount}</Text>
                 </View>
 
                 {/* BADGE CATEGORIA */}
                 <View style={styles.cardCategoryBadge}>
-                  <Text style={styles.cardCategoryBadgeText}>{promo.category}</Text>
+                  <Text style={styles.cardCategoryBadgeText}>{promo.category || promo.tipo}</Text>
                 </View>
               </TouchableOpacity>
 
@@ -510,11 +485,17 @@ const PromoDesc = () => {
               <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalScroll}>
                 {/* IMAGEN GRANDE */}
                 <View style={styles.modalImageContainer}>
-                  <Image
-                    source={{ uri: `${selectedPromo.image}?${refreshKey}` }}
-                    style={styles.modalImage}
-                  />
-                  <View style={[styles.modalDiscountBadge, { backgroundColor: selectedPromo.discountBadgeColor }]}>
+                  {selectedPromo.image ? (
+                    <Image
+                      source={{ uri: `${selectedPromo.image}${selectedPromo.image.includes('?') ? '&' : '?'}${refreshKey}` }}
+                      style={styles.modalImage}
+                    />
+                  ) : (
+                    <View style={[styles.modalImage, { backgroundColor: '#EEF2FF', justifyContent: 'center', alignItems: 'center' }]}>
+                      <Ionicons name="pricetag" size={56} color="#000684" />
+                    </View>
+                  )}
+                  <View style={[styles.modalDiscountBadge, { backgroundColor: selectedPromo.discountBadgeColor || '#0056BD' }]}>
                     <Text style={styles.modalDiscountBadgeText}>{selectedPromo.discount}</Text>
                   </View>
                 </View>
@@ -591,6 +572,25 @@ const PromoDesc = () => {
                   </TouchableOpacity>
                 </View>
 
+                {/* BOTÓN OBTENER CÓDIGO ÚNICO DE 16 DÍGITOS */}
+                <TouchableOpacity
+                  style={styles.btnGenerarCodigo}
+                  onPress={() => handleGenerarCodigo(selectedPromo)}
+                  disabled={generandoCodigo}
+                  activeOpacity={0.85}
+                >
+                  {generandoCodigo ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <>
+                      <Ionicons name="barcode-outline" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
+                      <Text style={styles.btnGenerarCodigoText}>
+                        Obtener Código Único (16 Dígitos) / Redimir
+                      </Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+
                 {/* BOTÓN WHATSAPP */}
                 <TouchableOpacity
                   style={styles.modalWhatsAppButton}
@@ -615,6 +615,102 @@ const PromoDesc = () => {
           </View>
         </View>
       </Modal>
+      {/* MODAL CÓDIGO DE 16 DÍGITOS GENERADO */}
+      <Modal
+        visible={modalCodigo}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setModalCodigo(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCodigoCard}>
+            <View style={styles.codigoIconHeader}>
+              <Ionicons name="checkmark-circle" size={54} color="#10B981" />
+            </View>
+            <Text style={styles.modalCodigoTitulo}>¡CUPÓN GENERADO!</Text>
+            <Text style={styles.modalCodigoSub}>
+              Dicta este código único en Caja al pagar tu estudio:
+            </Text>
+
+            <View style={styles.codigoBoxBig}>
+              <Text style={styles.codigoTextBig}>
+                {formatCodigo16(codigoGenerado?.codigo || codigoGenerado?.codigo16 || '0000 0000 0000 0000')}
+              </Text>
+            </View>
+
+            <View style={styles.codigoPacienteInfo}>
+              <Text style={styles.codigoPacienteLabel}>Paciente: <Text style={{ fontWeight: '700', color: '#000684' }}>{userNombre || 'Paciente MRI'}</Text></Text>
+              <Text style={styles.codigoPacienteLabel}>CURP: <Text style={{ fontWeight: '700', color: '#000684' }}>{userCurp || 'Sin CURP'}</Text></Text>
+              <Text style={styles.codigoPacienteLabel}>Promo: <Text style={{ fontWeight: '700', color: '#000684' }}>{selectedPromo?.title || 'Promoción MRI'}</Text></Text>
+            </View>
+
+            <Text style={styles.codigoInstruccion}>
+              ⚠️ Tu código se ha guardado en tu sección "Mis Cupones". Caja validará que tu código esté en estado GENERADO y cambiará a REDIMIDO al cobrarte.
+            </Text>
+
+            <TouchableOpacity
+              style={styles.btnAceptarCodigo}
+              onPress={() => setModalCodigo(false)}
+            >
+              <Text style={styles.btnAceptarCodigoText}>Entendido / Cerrar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* MODAL MIS CUPONES */}
+      <Modal
+        visible={modalCupones}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setModalCupones(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.modalHeaderTitle}>Mis Cupones Generados</Text>
+                <Text style={styles.modalHeaderSub}>Historial y estatus en sucursal</Text>
+              </View>
+              <TouchableOpacity
+                style={styles.modalCloseButton}
+                onPress={() => setModalCupones(false)}
+              >
+                <Ionicons name="close" size={24} color="#333" />
+              </TouchableOpacity>
+            </View>
+
+            {loadingCupones ? (
+              <ActivityIndicator size="large" color="#000684" style={{ marginVertical: 36 }} />
+            ) : cupones.length === 0 ? (
+              <View style={{ alignItems: 'center', padding: 36 }}>
+                <Ionicons name="ticket-outline" size={56} color="#CBD5E1" />
+                <Text style={{ marginTop: 12, color: '#64748B', fontSize: 14, textAlign: 'center' }}>
+                  Aún no has generado ningún cupón. Abre una promoción y toca "Obtener Código Único".
+                </Text>
+              </View>
+            ) : (
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16 }}>
+                {cupones.map((c, i) => (
+                  <View key={c.idCanje || i} style={styles.cardCuponItem}>
+                    <View style={styles.cuponHeaderRow}>
+                      <Text style={styles.cuponPromoNombre}>{c.promocionTitulo || c.idPromocion || 'Promoción'}</Text>
+                      <View style={[styles.badgeEstatusCupon, { backgroundColor: c.estado === 'REDIMIDO' ? '#E2E8F0' : '#DCFCE7' }]}>
+                        <Text style={[styles.badgeTextCupon, { color: c.estado === 'REDIMIDO' ? '#64748B' : '#15803D' }]}>
+                          {c.estado || 'GENERADO'}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text style={styles.cupon16Code}>{formatCodigo16(c.codigo || c.codigo16 || '')}</Text>
+                    <Text style={styles.cuponFecha}>Fecha: {c.fechaCreacion || 'Reciente'}</Text>
+                  </View>
+                ))}
+              </ScrollView>
+            )}
+          </View>
+        </View>
+      </Modal>
+
     </SafeAreaView>
   );
 };
@@ -1372,6 +1468,148 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#64748B',
     fontWeight: '500',
+  },
+  btnMisCuponesHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#000684',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    marginHorizontal: 16,
+    marginBottom: 14,
+  },
+  btnMisCuponesHeaderText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  btnGenerarCodigo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#0056BD',
+    paddingVertical: 14,
+    borderRadius: 12,
+    marginBottom: 10,
+  },
+  btnGenerarCodigoText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  modalCodigoCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 24,
+    marginHorizontal: 20,
+    alignItems: 'center',
+  },
+  codigoIconHeader: {
+    marginBottom: 10,
+  },
+  modalCodigoTitulo: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#000684',
+  },
+  modalCodigoSub: {
+    fontSize: 13,
+    color: '#64748B',
+    textAlign: 'center',
+    marginTop: 6,
+    marginBottom: 16,
+  },
+  codigoBoxBig: {
+    backgroundColor: '#F1F5F9',
+    borderWidth: 2,
+    borderColor: '#000684',
+    borderRadius: 14,
+    paddingVertical: 16,
+    paddingHorizontal: 20,
+    marginVertical: 10,
+  },
+  codigoTextBig: {
+    fontSize: 24,
+    fontWeight: '900',
+    color: '#000684',
+    letterSpacing: 2,
+    fontFamily: 'monospace',
+  },
+  codigoPacienteInfo: {
+    width: '100%',
+    backgroundColor: '#F8FAFC',
+    borderRadius: 10,
+    padding: 12,
+    marginVertical: 12,
+  },
+  codigoPacienteLabel: {
+    fontSize: 12,
+    color: '#475569',
+    marginBottom: 4,
+  },
+  codigoInstruccion: {
+    fontSize: 11,
+    color: '#94A3B8',
+    textAlign: 'center',
+    marginVertical: 10,
+    lineHeight: 16,
+  },
+  btnAceptarCodigo: {
+    backgroundColor: '#000684',
+    paddingVertical: 12,
+    paddingHorizontal: 32,
+    borderRadius: 10,
+    marginTop: 10,
+    width: '100%',
+    alignItems: 'center',
+  },
+  btnAceptarCodigoText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  cardCuponItem: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 12,
+  },
+  cuponHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  cuponPromoNombre: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+    flex: 1,
+  },
+  badgeEstatusCupon: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  badgeTextCupon: {
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  cupon16Code: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#000684',
+    letterSpacing: 1.5,
+    marginVertical: 4,
+    fontFamily: 'monospace',
+  },
+  cuponFecha: {
+    fontSize: 11,
+    color: '#94A3B8',
   },
 });
 

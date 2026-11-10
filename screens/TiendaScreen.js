@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import {
   SafeAreaView,
   StyleSheet,
@@ -12,10 +12,12 @@ import {
   Modal,
   Alert
 } from "react-native";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { gql, useMutation } from "@apollo/client";
+import productosService, { DEFAULT_PRODUCTOS } from "../services/productosService";
+import MriService from "../services/mriApi";
 
 const CREAR_COMPRA = gql`
   mutation crearCompra($input: CompraInput!) {
@@ -32,44 +34,7 @@ const CREAR_COMPRA = gql`
   }
 `;
 
-const PRODUCTOS_DEMO = [
-  {
-    id: "1",
-    titulo: "CheckUp Preventivo Integral",
-    categoria: "Paquetes",
-    precio: 1499.00,
-    precioTexto: "$1,499.00 MXN",
-    imagen: "https://i.imgur.com/jrViBRq.jpeg",
-    descripcion: "Incluye Análisis Clínicos, Radiografía de Tórax y Ultrasonido General.",
-  },
-  {
-    id: "2",
-    titulo: "Resonancia Magnética de Cerebro",
-    categoria: "Estudios Especiales",
-    precio: 3850.00,
-    precioTexto: "$3,850.00 MXN",
-    imagen: "https://i.imgur.com/NqSHDQx.png",
-    descripcion: "Estudio de alta definición para diagnóstico neurológico completo.",
-  },
-  {
-    id: "3",
-    titulo: "Tomografía Multicorte de Abdomen",
-    categoria: "Tomografía",
-    precio: 2900.00,
-    precioTexto: "$2,900.00 MXN",
-    imagen: "https://i.imgur.com/2XLVK0I.jpeg",
-    descripcion: "Evaluación precisa tridimensional de órganos abdominales.",
-  },
-  {
-    id: "4",
-    titulo: "Reembolso e Informe Médico Digital",
-    categoria: "Servicios Digitales",
-    precio: 450.00,
-    precioTexto: "$450.00 MXN",
-    imagen: "https://i.imgur.com/Zktxl1j.jpeg",
-    descripcion: "Gestión digital de facturas e historial clínico para aseguradoras.",
-  },
-];
+const PRODUCTOS_DEMO = DEFAULT_PRODUCTOS;
 
 const parseJwt = (tokenStr) => {
   try {
@@ -95,6 +60,48 @@ const TiendaScreen = () => {
   const [compraExitosaInfo, setCompraExitosaInfo] = useState(null);
   const [userCurp, setUserCurp] = useState("");
   const [usarMonedero, setUsarMonedero] = useState(false);
+  const [productos, setProductos] = useState(DEFAULT_PRODUCTOS);
+  const [loadingProductos, setLoadingProductos] = useState(false);
+
+  const cargarProductos = async () => {
+    setLoadingProductos(true);
+    try {
+      // MriService.getCatalogoEstudios() es la fuente principal
+      const items = await MriService.getCatalogoEstudios();
+      if (items && items.length > 0) {
+        setProductos(items.map((p, idx) => {
+          let img = p.imagenUrl || p.imageUri || 'https://i.imgur.com/jrViBRq.jpeg';
+          if (typeof img === 'string' && img.startsWith('/')) {
+            img = `http://${HOST}:8084${img}`;
+          }
+          const precioNum = Number(p.precio || 1200);
+          return {
+            ...p,
+            id: String(p.idProducto || p.id || idx),
+            imagen: img,
+            titulo: p.nombre || p.titulo || 'Estudio Médico MRI',
+            precio: precioNum,
+            precioTexto: p.precioTexto || `$${precioNum.toFixed(2)} MXN`,
+            categoria: p.categoria || 'Catálogo MRI',
+          };
+        }));
+      } else {
+        // fallback al servicio anterior si el microservicio está apagado
+        const fallback = await productosService.fetchProductos();
+        if (fallback && fallback.length > 0) setProductos(fallback);
+      }
+    } catch (err) {
+      console.warn("Error al cargar productos del microservicio:", err);
+    } finally {
+      setLoadingProductos(false);
+    }
+  };
+
+  useFocusEffect(
+    React.useCallback(() => {
+      cargarProductos();
+    }, [])
+  );
 
   const [crearCompra, { loading: loadingCompra }] = useMutation(CREAR_COMPRA);
 
@@ -340,11 +347,13 @@ const TiendaScreen = () => {
       </View>
 
       <FlatList
-        data={PRODUCTOS_DEMO}
-        keyExtractor={(item) => item.id}
+        data={productos}
+        keyExtractor={(item) => String(item.id)}
         renderItem={renderProducto}
         contentContainerStyle={{ paddingHorizontal: 15, paddingBottom: 30, paddingTop: 10 }}
         showsVerticalScrollIndicator={false}
+        refreshing={loadingProductos}
+        onRefresh={cargarProductos}
       />
     </SafeAreaView>
   );
