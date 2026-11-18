@@ -136,16 +136,12 @@ const Settings = () => {
     setSessionLoading(true);
 
     try {
-      const { data } = await autenticarUsuario({
-        variables: {
-          input: {
-            email: email.trim().toLowerCase(),
-            password: password.trim(),
-          },
-        },
-      });
+      const data = await MriService.login(
+        email.trim().toLowerCase(),
+        password.trim()
+      );
 
-      const tokenRecibido = data?.autenticarUsuario?.token;
+      const tokenRecibido = data?.token;
 
       if (!tokenRecibido) {
         throw new Error('Credenciales incorrectas o servidor no disponible.');
@@ -169,14 +165,16 @@ const Settings = () => {
 
       setSessionLoading(false);
       setLoading(false);
-      forceUpdate();
-
-      navigation.navigate('Perfil');
+      if (typeof forceUpdate === 'function') {
+        try { forceUpdate(); } catch (_) {}
+      }
     } catch (error) {
       console.log('Error de login:', error);
       setSessionLoading(false);
       setLoading(false);
-      forceUpdate();
+      if (typeof forceUpdate === 'function') {
+        try { forceUpdate(); } catch (_) {}
+      }
       const msg = error.graphQLErrors?.[0]?.message || error.networkError?.message || error.message;
       setMensaje(msg || 'Error al iniciar sesión. Por favor, verifica tus credenciales.');
     }

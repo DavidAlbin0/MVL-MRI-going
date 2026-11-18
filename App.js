@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { Image as ExpoImage } from "expo-image";
 import { NavigationContainer } from "@react-navigation/native";
 import { createStackNavigator } from "@react-navigation/stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
@@ -31,6 +32,7 @@ import { Ionicons } from "@expo/vector-icons";
 import AllProducts from "./screens/Products/AllProducts";
 import PromoDesc from "./screens/PromoDesc";
 import RestablecerContra from "./screens/RestablecerContra";
+import SucursalesScreen from "./screens/SucursalesScreen";
 import * as Notifications from "expo-notifications";
 import MriService from "./services/mriApi";
 
@@ -211,6 +213,30 @@ function MyStack() {
             headerShown: false,
           }}
         />
+
+        <HomeStackNavigator.Screen
+          name="Sucursales"
+          component={SucursalesScreen}
+          options={{
+            headerShown: false,
+          }}
+        />
+
+        <HomeStackNavigator.Screen
+          name="Perfil"
+          component={ProfileScreen}
+          options={{
+            headerShown: false,
+          }}
+        />
+
+        <HomeStackNavigator.Screen
+          name="Configuracion"
+          component={Settings}
+          options={{
+            headerShown: false,
+          }}
+        />
       </HomeStackNavigator.Navigator>
     </ApolloProvider>
   );
@@ -220,6 +246,14 @@ const Tab = createBottomTabNavigator();
 
 function App() {
   const [userToken, setUserToken] = useState(null);
+  const [showSplash, setShowSplash] = useState(true);
+
+  useEffect(() => {
+    const splashTimer = setTimeout(() => {
+      setShowSplash(false);
+    }, 11030);
+    return () => clearTimeout(splashTimer);
+  }, []);
 
   useEffect(() => {
     registerForPushNotificationsAsync();
@@ -260,30 +294,55 @@ function App() {
     }
   };
 
+  if (showSplash) {
+    return (
+      <View style={{ flex: 1, backgroundColor: "#fcfcfc", justifyContent: "center", alignItems: "center" }}>
+        <ExpoImage
+          source={require("./assets/Logo_MRI_Splash.gif")}
+          style={{ width: "100%", height: "100%" }}
+          contentFit="contain"
+        />
+      </View>
+    );
+  }
+
   return (
     <ApolloProvider client={client}>
       <NavigationContainer>
         <Tab.Navigator
           initialRouteName="Inicio"
           screenOptions={({ route }) => ({
-            tabBarIcon: ({ color, size }) => {
+            tabBarIcon: ({ focused, color, size }) => {
               let iconName;
               if (route.name === "Inicio") {
-                iconName = "home";
-              } else if (route.name === "Tienda") {
-                iconName = "cart-sharp";
-              } else if (route.name === "Perfil") {
-                iconName = "person-sharp";
-              } else if (route.name === "Configuracion") {
-                iconName = userToken ? "settings" : "log-in";
+                iconName = focused ? "home" : "home-outline";
+              } else if (route.name === "Servicios") {
+                iconName = focused ? "grid" : "grid-outline";
+              } else if (route.name === "Resultados") {
+                iconName = focused ? "document-text" : "document-text-outline";
+              } else if (route.name === "Sucursales") {
+                iconName = focused ? "location" : "location-outline";
+              } else if (route.name === "Cuenta") {
+                iconName = focused ? "person-circle" : "person-circle-outline";
               }
-              return <Ionicons name={iconName} size={size} color={color} />;
+              return <Ionicons name={iconName} size={22} color={color} />;
             },
             headerShown: false,
             tabBarActiveTintColor: "#000066",
-            tabBarInactiveTintColor: "#ffffff",
-            tabBarActiveBackgroundColor: "#E7E7E7",
-            tabBarInactiveBackgroundColor: "#000066",
+            tabBarInactiveTintColor: "#64748B",
+            tabBarStyle: {
+              height: 58,
+              paddingBottom: 6,
+              paddingTop: 6,
+              backgroundColor: "#FFFFFF",
+              borderTopWidth: 1,
+              borderTopColor: "#E2E8F0",
+              elevation: 8,
+            },
+            tabBarLabelStyle: {
+              fontSize: 11,
+              fontWeight: "600",
+            },
           })}
         >
           <Tab.Screen
@@ -296,13 +355,14 @@ function App() {
               },
             })}
           />
-          
-          <Tab.Screen name="Perfil" component={ProfileScreen} />
+          <Tab.Screen name="Servicios" component={AllProducts} />
+          <Tab.Screen name="Resultados" component={HistorialStudio} />
+          <Tab.Screen name="Sucursales" component={SucursalesScreen} />
           <Tab.Screen
-            name="Configuracion"
+            name="Cuenta"
             component={Settings}
             options={{
-              tabBarLabel: userToken ? "Configuración" : "Iniciar Sesión",
+              tabBarLabel: "Cuenta",
             }}
           />
         </Tab.Navigator>

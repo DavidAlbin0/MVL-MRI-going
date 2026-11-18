@@ -36,16 +36,12 @@ const Settings = () => {
     }
 
     try {
-      const { data } = await autenticarUsuario({
-        variables: {
-          input: {
-            email: email.trim().toLowerCase(),
-            password: password.trim(),
-          },
-        },
-      });
+      const data = await MriService.login(
+        email.trim().toLowerCase(),
+        password.trim()
+      );
 
-      const token = data?.autenticarUsuario?.token;
+      const token = data?.token;
 
       if (!token) {
         throw new Error('Credenciales incorrectas o servidor no disponible.');

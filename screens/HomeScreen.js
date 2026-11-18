@@ -12,8 +12,8 @@ import {
   Linking,
   View,
   Modal,
+  FlatList,
 } from "react-native";
-import Carousel from "react-native-snap-carousel";
 import MapView, { Marker, PROVIDER_GOOGLE } from "react-native-maps";
 import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -267,117 +267,88 @@ const HomeScreen = () => {
     });
   };
 
-  const handleSnapToItem = () => {
-    if (carouselRef.current && isCarouselSnapping) {
-      setTimeout(() => {
-        carouselRef.current.snapToItem(0);
-        setCarouselSnapping(false);
-      }, 5000);
-    }
-  };
+  const handleSnapToItem = () => {};
+
+  useEffect(() => {
+    if (!carouselImages || carouselImages.length <= 1) return;
+    let idx = 0;
+    const timer = setInterval(() => {
+      idx = (idx + 1) % carouselImages.length;
+      carouselRef.current?.scrollToIndex({ index: idx, animated: true });
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [carouselImages]);
 
   const _renderItem = ({ item }) => {
     const imageUrl = item?.image || item?.imageUri;
     if (!imageUrl) return null;
     const connector = imageUrl.includes('?') ? '&' : '?';
+    const sliderWidth = Dimensions.get("window").width - 32;
     return (
-      <SafeAreaView>
+      <View style={{ width: sliderWidth, borderRadius: 16, overflow: "hidden" }}>
         <Image
           source={{ uri: `${imageUrl}${connector}${refreshKey}` }}
           style={{
-            height: Dimensions.get("window").width * 0.65,
-            width: Dimensions.get("window").width,
+            height: sliderWidth * 0.46,
+            width: sliderWidth,
             resizeMode: "cover",
+            borderRadius: 16,
           }}
         />
-      </SafeAreaView>
+      </View>
     );
   };
 
   return (
     <SafeAreaView style={styles.colordelfondo}>
       <SafeAreaView style={{ flex: 1 }}>
-        <ScrollView ref={scrollViewRef}>
-          {/* Header Logo ALIGNED LEFT */}
-          <SafeAreaView style={styles.container}>
-            <Image
-              source={require("../assets/logos/logoph.png")}
-              style={styles.mid}
-            />
-          </SafeAreaView>
-
-          {/* Carousel: se muestra únicamente si el microservicio tiene al menos 1 banner */}
+        <ScrollView ref={scrollViewRef} contentContainerStyle={{ paddingBottom: 24 }}>
+          {/* 1. Slider: Con márgenes laterales y bordes redondeados (según pato.pdf) */}
           {carouselImages && carouselImages.length > 0 && (
-            <SafeAreaView style={styles.backg}>
-              <Carousel
+            <View style={styles.sliderPatoContainer}>
+              <FlatList
                 ref={carouselRef}
                 data={carouselImages}
                 renderItem={_renderItem}
-                sliderWidth={Dimensions.get("window").width}
-                itemWidth={Dimensions.get("window").width}
-                autoplay={carouselImages.length > 1}
-                autoplayInterval={4000}
-                loop={carouselImages.length > 1}
-                lockScrollWhileSnapping={true}
-                onSnapToItem={handleSnapToItem}
+                keyExtractor={(item, index) => String(item?.id ?? index)}
+                horizontal
+                pagingEnabled
+                showsHorizontalScrollIndicator={false}
               />
-            </SafeAreaView>
+            </View>
           )}
 
-          {/* Compact Green WhatsApp Button */}
-          <View style={styles.whaty}>
-            <TouchableOpacity style={styles.botonwhat} onPress={handleWhatsApp}>
-              <View style={styles.whatsappContainer}>
-                <Ionicons name="logo-whatsapp" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
-                <Text style={styles.subtitulowhats}>
-                  ¿Necesitas Cotizar? Cotiza vía WhatsApp
-                </Text>
-              </View>
+          {/* 2. Grid de 2 Botones Interactivos: Cotizaciones y Servicios (pato.pdf) */}
+          <View style={styles.gridPato}>
+            {/* Botón Cotizaciones (Verde) */}
+            <TouchableOpacity
+              style={styles.cardPatoWrapper}
+              onPress={handleWhatsApp}
+              activeOpacity={0.88}
+            >
+              <Image
+                source={require("../assets/card_cotizaciones.png")}
+                style={styles.cardPatoImg}
+                resizeMode="cover"
+              />
+            </TouchableOpacity>
+
+            {/* Botón Servicios (Azul) */}
+            <TouchableOpacity
+              style={styles.cardPatoWrapper}
+              onPress={() => navigation.navigate("Servicios")}
+              activeOpacity={0.88}
+            >
+              <Image
+                source={require("../assets/card_servicios.png")}
+                style={styles.cardPatoImg}
+                resizeMode="cover"
+              />
             </TouchableOpacity>
           </View>
 
-          {/* Bienvenido Section */}
-          <SafeAreaView style={{ marginTop: 5 }}>
-            <SafeAreaView style={styles.tituloBienvenido}>
-              <Text style={styles.subtitulo1}>¡BIENVENIDO!</Text>
-            </SafeAreaView>
-
-            <SafeAreaView style={styles.flexIcon}>
-              <TouchableOpacity
-                style={styles.imageContainer}
-                onPress={handleScrollToSucursales}
-              >
-                <Image
-                  source={require("../assets/iconos/Ubicaciones.png")}
-                  style={styles.imageNav}
-                />
-                <Text style={{ marginTop: 6, fontWeight: "600", color: "#333" }}>Sucursales</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.imageContainer}
-                onPress={() => navigation.navigate("AllProducts")}
-              >
-                <Image
-                  source={require("../assets/iconos/Estetoscopio.png")}
-                  style={styles.imageNav}
-                />
-                <Text style={{ marginTop: 6, fontWeight: "600", color: "#333" }}>Servicios</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.imageContainer}
-                onPress={handlePress}
-              >
-                <Image
-                  source={require("../assets/iconos/Agenda.png")}
-                  style={styles.imageNav}
-                />
-                <Text style={{ marginTop: 6, fontWeight: "600", color: "#333" }}>Resultados</Text>
-              </TouchableOpacity>
-            </SafeAreaView>
-
-            {/* Banner de Promociones y Descuentos */}
+          {/* 3. Banner de Promociones y Descuentos */}
+          <View style={{ paddingHorizontal: 16, marginTop: 12 }}>
             <TouchableOpacity
               style={styles.promoBannerHome}
               onPress={handleOpenPromo}
@@ -395,59 +366,59 @@ const HomeScreen = () => {
                 <Ionicons name="pricetag" size={24} color="#000684" />
               </View>
             </TouchableOpacity>
-          </SafeAreaView>
+          </View>
 
-          {/* Sucursales & Map */}
-          <SafeAreaView style={styles.contaComp}>
-            <SafeAreaView style={styles.tituloBanner}>
-              <Text style={styles.subtitulo11}>
-                ¿NO CONOCES TU SUCURSAL MÁS CERCANA?
-              </Text>
-              <Text style={styles.subtitulo2}>
-                {selectedBranch ? `Mostrando: ${selectedBranch.title}` : "Encuéntrala aquí"}
-              </Text>
-            </SafeAreaView>
-
-            {/* Chips selector de sucursales en el mapa */}
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.branchChipsScroll}
+          {/* 4. Botón Ancho: UBICA TU SUCURSAL MÁS CERCANA (pato.pdf) */}
+          <View style={{ paddingHorizontal: 16, marginTop: 14 }}>
+            <TouchableOpacity
+              style={styles.btnPatoUbica}
+              onPress={() => navigation.navigate("Sucursales")}
+              activeOpacity={0.88}
             >
-              <TouchableOpacity
-                style={[styles.branchChip, selectedBranch === null && styles.branchChipActive]}
-                onPress={() => handleSelectBranch(null)}
-                activeOpacity={0.75}
-              >
-                <Text style={[styles.branchChipText, selectedBranch === null && styles.branchChipTextActive]}>
-                  Todas (4)
-                </Text>
-              </TouchableOpacity>
-              {SUCURSALES_STATIC.map((sucursal) => {
-                const isSelected = selectedBranch?.id === sucursal.id;
-                return (
-                  <TouchableOpacity
-                    key={sucursal.id}
-                    style={[styles.branchChip, isSelected && styles.branchChipActive]}
-                    onPress={() => handleSelectBranch(sucursal)}
-                    activeOpacity={0.75}
-                  >
-                    <Ionicons
-                      name="location"
-                      size={13}
-                      color={isSelected ? "#FFFFFF" : "#000684"}
-                      style={{ marginRight: 4 }}
-                    />
-                    <Text style={[styles.branchChipText, isSelected && styles.branchChipTextActive]}>
-                      {sucursal.shortName}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
+              <Text style={styles.btnPatoUbicaText}>UBICA TU SUCURSAL MÁS CERCANA</Text>
+            </TouchableOpacity>
+          </View>
 
-            {/* CONTENEDOR DEL MAPA REAL */}
-            <View style={styles.realMapContainer}>
+          {/* 5. Chips selector de sucursales */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.branchChipsScrollPato}
+          >
+            <TouchableOpacity
+              style={[styles.branchChipPato, selectedBranch === null && styles.branchChipPatoActive]}
+              onPress={() => handleSelectBranch(null)}
+              activeOpacity={0.75}
+            >
+              <Text style={[styles.branchChipPatoText, selectedBranch === null && styles.branchChipPatoTextActive]}>
+                Todas (4)
+              </Text>
+            </TouchableOpacity>
+            {SUCURSALES_STATIC.map((sucursal) => {
+              const isSelected = selectedBranch?.id === sucursal.id;
+              return (
+                <TouchableOpacity
+                  key={sucursal.id}
+                  style={[styles.branchChipPato, isSelected && styles.branchChipPatoActive]}
+                  onPress={() => handleSelectBranch(sucursal)}
+                  activeOpacity={0.75}
+                >
+                  <Ionicons
+                    name="location"
+                    size={13}
+                    color={isSelected ? "#FFFFFF" : "#000684"}
+                    style={{ marginRight: 4 }}
+                  />
+                  <Text style={[styles.branchChipPatoText, isSelected && styles.branchChipPatoTextActive]}>
+                    {sucursal.shortName}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
+          {/* 6. Mapa Interactivo */}
+          <View style={styles.realMapContainerPato}>
               {/* Barra superior con estado y botón reset */}
               <View style={styles.realMapTopBar}>
                 <View style={styles.realMapBadge}>
@@ -566,87 +537,9 @@ const HomeScreen = () => {
               </View>
             </View>
 
-            {/* Tarjeta de información de la sucursal seleccionada */}
-            {selectedBranch && (
-              <View style={styles.branchCard}>
-                <View style={styles.branchCardHeader}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.branchCardTitle}>{selectedBranch.title}</Text>
-                    <View style={styles.branchBadgeRow}>
-                      <View style={styles.branchBadge}>
-                        <Text style={styles.branchBadgeText}>{selectedBranch.badge}</Text>
-                      </View>
-                    </View>
-                  </View>
-                  <TouchableOpacity
-                    style={styles.branchCloseSelect}
-                    onPress={() => handleSelectBranch(null)}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  >
-                    <Text style={styles.branchCloseSelectText}>Ver todas</Text>
-                  </TouchableOpacity>
-                </View>
-
-                <View style={styles.branchInfoRow}>
-                  <Ionicons name="location-outline" size={17} color="#000684" style={{ marginRight: 8, marginTop: 1 }} />
-                  <Text style={styles.branchInfoText}>{selectedBranch.address}</Text>
-                </View>
-
-                <View style={styles.branchInfoRow}>
-                  <Ionicons name="time-outline" size={17} color="#000684" style={{ marginRight: 8, marginTop: 1 }} />
-                  <Text style={styles.branchInfoText}>{selectedBranch.horario}</Text>
-                </View>
-
-                <View style={styles.branchInfoRow}>
-                  <Ionicons name="call-outline" size={17} color="#000684" style={{ marginRight: 8, marginTop: 1 }} />
-                  <Text style={styles.branchInfoText}>{selectedBranch.phone}</Text>
-                </View>
-
-                {/* Botones de acción rápida */}
-                <View style={styles.branchActionsRow}>
-                  <TouchableOpacity
-                    style={styles.btnNavigate}
-                    onPress={() => handleNavegarSucursal(selectedBranch)}
-                    activeOpacity={0.8}
-                  >
-                    <Ionicons name="navigate" size={14} color="#FFFFFF" style={{ marginRight: 5 }} />
-                    <Text style={styles.btnNavigateText}>Cómo Llegar</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.btnCall}
-                    onPress={() => handleLlamarSucursal(selectedBranch.phone)}
-                    activeOpacity={0.8}
-                  >
-                    <Ionicons name="call" size={14} color="#000684" style={{ marginRight: 5 }} />
-                    <Text style={styles.btnCallText}>Llamar</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.btnBranchWhatsApp}
-                    onPress={() => handleWhatsAppSucursal(selectedBranch)}
-                    activeOpacity={0.8}
-                  >
-                    <Ionicons name="logo-whatsapp" size={16} color="#FFFFFF" />
-                  </TouchableOpacity>
-                </View>
-              </View>
-            )}
-
-            {/* Prompt cuando no hay sucursal seleccionada */}
-            {!selectedBranch && (
-              <View style={styles.branchEmptyPrompt}>
-                <Ionicons name="information-circle-outline" size={20} color="#000684" style={{ marginRight: 8, marginTop: 1 }} />
-                <Text style={styles.branchEmptyPromptText}>
-                  Toca una sucursal en el mapa o en los botones para consultar horarios, teléfono y cómo llegar.
-                </Text>
-              </View>
-            )}
-
             <Text style={styles.calidadCalid}>
               Calidad y calidez, para tu salud{" "}
             </Text>
-          </SafeAreaView>
         </ScrollView>
 
         {/* MODAL SELECTOR DE SUCURSALES */}
@@ -814,6 +707,85 @@ const styles = StyleSheet.create({
   },
   backg: {
     backgroundColor: "#ffffff",
+  },
+  // ESTILOS NUEVOS SEGÚN PATO.PDF
+  sliderPatoContainer: {
+    width: "100%",
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 4,
+  },
+  gridPato: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    marginTop: 10,
+    gap: 12,
+  },
+  cardPatoWrapper: {
+    flex: 1,
+    height: 124,
+    borderRadius: 16,
+    overflow: "hidden",
+    elevation: 3,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+  },
+  cardPatoImg: {
+    width: "100%",
+    height: "100%",
+  },
+  btnPatoUbica: {
+    backgroundColor: "#0D2C4D",
+    borderRadius: 10,
+    paddingVertical: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 2,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 3,
+  },
+  btnPatoUbicaText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "800",
+    letterSpacing: 0.8,
+  },
+  branchChipsScrollPato: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    gap: 8,
+  },
+  branchChipPato: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#0D2C4D",
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  branchChipPatoActive: {
+    backgroundColor: "#0D2C4D",
+    borderColor: "#0D2C4D",
+  },
+  branchChipPatoText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#0D2C4D",
+  },
+  branchChipPatoTextActive: {
+    color: "#FFFFFF",
+  },
+  realMapContainerPato: {
+    width: "100%",
+    paddingHorizontal: 16,
+    marginTop: 6,
   },
   // ESTILOS MAPA REAL (react-native-maps)
   realMapContainer: {

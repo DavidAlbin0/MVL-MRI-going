@@ -1,24 +1,21 @@
 import { Platform } from 'react-native';
 
 export const getBaseHost = () => {
-  if (Platform.OS === 'android') {
-    return '192.168.0.124'; // o '10.0.2.2' en emulador
-  }
-  return 'localhost';
+  return '213.218.240.167';
 };
 
 export const HOST = getBaseHost();
 
 export const API_URLS = {
-  AUTH: `http://${HOST}:8080/api/auth`,
-  CAROUSEL: `http://${HOST}:8082/api/carousel`,
-  PRODUCTOS: `http://${HOST}:8084/api/productos`,
-  PROMOCIONES: `http://${HOST}:8084/api/promociones`,
-  COTIZACIONES: `http://${HOST}:8084/api/cotizaciones`,
-  CITAS: `http://${HOST}:8084/api/citas`,
-  TICKETS: `http://${HOST}:8084/api/tickets`,
-  CANJES: `http://${HOST}:8084/api/canjes`,
-  NOTIFICATIONS: `http://${HOST}:3030/notifications`,
+  AUTH: `http://${HOST}:13080/api/auth`,
+  CAROUSEL: `http://${HOST}:13081/api/carousel`,
+  PRODUCTOS: `http://${HOST}:13084/api/productos`,
+  PROMOCIONES: `http://${HOST}:13084/api/promociones`,
+  COTIZACIONES: `http://${HOST}:13084/api/cotizaciones`,
+  CITAS: `http://${HOST}:13084/api/citas`,
+  TICKETS: `http://${HOST}:13084/api/tickets`,
+  CANJES: `http://${HOST}:13084/api/canjes`,
+  NOTIFICATIONS: `http://${HOST}:13030/notifications`,
 };
 
 let userToken = null;
@@ -39,7 +36,14 @@ export const apiClient = {
       'Accept': 'application/json',
       ...(config.headers || {}),
     });
-    const res = await fetch(url, { method: 'GET', headers });
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), config.timeout || 10000);
+    let res;
+    try {
+      res = await fetch(url, { method: 'GET', headers, signal: controller.signal });
+    } finally {
+      clearTimeout(timeoutId);
+    }
     const text = await res.text();
     let data;
     try { data = JSON.parse(text); } catch { data = text; }
@@ -59,12 +63,19 @@ export const apiClient = {
       ...(config.headers || {}),
     };
     const headers = requestInterceptor(defaultHeaders);
-
-    const res = await fetch(url, {
-      method: 'POST',
-      headers,
-      body: isFormData ? body : JSON.stringify(body),
-    });
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), config.timeout || 10000);
+    let res;
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: isFormData ? body : JSON.stringify(body),
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timeoutId);
+    }
     const text = await res.text();
     let data;
     try { data = JSON.parse(text); } catch { data = text; }
@@ -104,7 +115,7 @@ export const MriService = {
         return data.map((b, idx) => {
           let url = b.fileUrl || b.imageUri || b.image || '';
           if (typeof url === 'string' && url.length > 0 && !url.startsWith('http')) {
-            url = `http://${HOST}:8082${url.startsWith('/') ? '' : '/'}${url}`;
+            url = `http://${HOST}:13081${url.startsWith('/') ? '' : '/'}${url}`;
           }
           return {
             id: b.id || idx,
@@ -152,7 +163,7 @@ export const MriService = {
         return data.map((p, idx) => {
           let img = p.imagenUrl || p.image || p.imageUri || '';
           if (typeof img === 'string' && img.length > 0 && !img.startsWith('http')) {
-            img = `http://${HOST}:8084${img.startsWith('/') ? '' : '/'}${img}`;
+            img = `http://${HOST}:13084${img.startsWith('/') ? '' : '/'}${img}`;
           }
           const valor = p.valorDescuento != null ? p.valorDescuento : 0;
           const tipoDesc = p.tipoDescuento || 'PORCENTAJE';

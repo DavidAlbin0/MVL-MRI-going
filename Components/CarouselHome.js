@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, ActivityIndicator } from 'react-native';
+import { View, Text, ActivityIndicator, FlatList } from 'react-native';
 import { Image } from 'react-native-elements';
-import Carousel from 'react-native-snap-carousel';
 import { useFocusEffect } from '@react-navigation/native';
 
 export default function CarouselHome({ images, height, width }) {
@@ -25,12 +24,12 @@ export default function CarouselHome({ images, height, width }) {
   };
 
   return (
-    <Carousel
-      layout={"default"}
+    <FlatList
       data={images}
-      sliderWidth={width}
-      itemWidth={width}
-      itemHeight={height}
+      horizontal
+      pagingEnabled
+      showsHorizontalScrollIndicator={false}
+      keyExtractor={(_, index) => String(index)}
       renderItem={renderItem}
     />
   );

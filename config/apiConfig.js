@@ -15,8 +15,8 @@
 // Modo activo: 'WIFI' | 'EMULATOR' | 'USB'
 export const CURRENT_MODE = 'WIFI';
 
-// Tu IP Local para modo WIFI (la que asigna tu router)
-export const LOCAL_WIFI_IP = '192.168.0.124';
+// IP del VPS de producción / pruebas
+export const LOCAL_WIFI_IP = '213.218.240.167';
 
 // IP especial de Android Emulator hacia el Host (tu PC)
 export const ANDROID_EMULATOR_IP = '10.0.2.2';
@@ -24,13 +24,13 @@ export const ANDROID_EMULATOR_IP = '10.0.2.2';
 // Localhost para modo USB con adb reverse
 export const USB_LOCALHOST_IP = '127.0.0.1';
 
-// Mapeo oficial de Puertos
+// Mapeo oficial de Puertos (VPS)
 export const PORTS = {
-  GRAPHQL: 4040,       // PRBackend GraphQL / Apollo (trasladado a 4040 con host 0.0.0.0)
-  VALIDATOR: 8080,     // Validator Service (Auth / JWT)
-  CAROUSEL: 8082,      // Carrousel Service (8082 para evitar conflicto con Expo 8081)
-  PRODUCTOS: 8084,     // Adicción Service (Productos / Catálogo)
-  NOTIFICATIONS: 3030, // Notifications Service (NestJS)
+  GRAPHQL: 4040,       // PRBackend GraphQL / Apollo
+  VALIDATOR: 13080,    // Validator Service (Auth / JWT)
+  CAROUSEL: 13081,     // Carrousel Service
+  PRODUCTOS: 13084,    // Adicción Service (Productos / Catálogo)
+  NOTIFICATIONS: 13030, // Notifications Service (NestJS)
 };
 
 // Variable mutable en memoria por si el usuario cambia de red en caliente

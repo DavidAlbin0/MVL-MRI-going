@@ -275,24 +275,9 @@ const CrearCuenta = () => {
     }
 
     try {
-      const payload = {
-        curp: curpTrim,
-        nombre: nombreTrim,
-        apellidoPaterno: apatTrim,
-        apellidoMaterno: amatTrim,
-        username: userTrim,
-        email: emailTrim,
-        password: passTrim,
-        fechaNacimiento: input.fechaNacimiento,
-        entidadFederativaNacimiento: input.entidadFederativaNacimiento,
-        sexo: input.sexo,
-      };
+      const data = await MriService.register(emailTrim, passTrim);
 
-      const { data } = await crearUsuario({
-        variables: { input: payload },
-      });
-
-      if (data && data.crearUsuario) {
+      if (data && data.token) {
         setCuentaCreadaExitosa(true);
       }
     } catch (err) {

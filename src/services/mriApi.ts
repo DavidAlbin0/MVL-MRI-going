@@ -1,26 +1,22 @@
 import { Platform } from 'react-native';
 
-// 1. Configurar IP base automática según la plataforma
+// 1. Configurar IP base del VPS
 export const getBaseHost = () => {
-  if (Platform.OS === 'android') {
-    // Si estás en emulador Android usa '10.0.2.2'; si usas teléfono físico por WiFi, pon tu IP local ('192.168.0.124')
-    return '192.168.0.124';
-  }
-  return 'localhost';
+  return '213.218.240.167';
 };
 
 export const HOST = getBaseHost();
 
 export const API_URLS = {
-  AUTH: `http://${HOST}:8080/api/auth`,
-  CAROUSEL: `http://${HOST}:8082/api/carousel`,
-  PRODUCTOS: `http://${HOST}:8084/api/productos`,
-  PROMOCIONES: `http://${HOST}:8084/api/promociones`,
-  COTIZACIONES: `http://${HOST}:8084/api/cotizaciones`,
-  CITAS: `http://${HOST}:8084/api/citas`,
-  TICKETS: `http://${HOST}:8084/api/tickets`,
-  CANJES: `http://${HOST}:8084/api/canjes`,
-  NOTIFICATIONS: `http://${HOST}:3030/notifications`,
+  AUTH: `http://${HOST}:13080/api/auth`,
+  CAROUSEL: `http://${HOST}:13081/api/carousel`,
+  PRODUCTOS: `http://${HOST}:13084/api/productos`,
+  PROMOCIONES: `http://${HOST}:13084/api/promociones`,
+  COTIZACIONES: `http://${HOST}:13084/api/cotizaciones`,
+  CITAS: `http://${HOST}:13084/api/citas`,
+  TICKETS: `http://${HOST}:13084/api/tickets`,
+  CANJES: `http://${HOST}:13084/api/canjes`,
+  NOTIFICATIONS: `http://${HOST}:13030/notifications`,
 };
 
 // 2. Cliente HTTP compatible con Axios (funciona nativo en React Native)
@@ -103,7 +99,7 @@ export const MriService = {
         return data.map((b: any, idx: number) => {
           let url = b.fileUrl || b.imageUri || b.image || '';
           if (typeof url === 'string' && url.length > 0 && !url.startsWith('http')) {
-            url = `http://${HOST}:8082${url.startsWith('/') ? '' : '/'}${url}`;
+            url = `http://${HOST}:13081${url.startsWith('/') ? '' : '/'}${url}`;
           }
           return {
             id: b.id || idx,
@@ -151,7 +147,7 @@ export const MriService = {
         return data.map((p: any, idx: number) => {
           let img = p.imagenUrl || p.image || p.imageUri || '';
           if (typeof img === 'string' && img.length > 0 && !img.startsWith('http')) {
-            img = `http://${HOST}:8084${img.startsWith('/') ? '' : '/'}${img}`;
+            img = `http://${HOST}:13084${img.startsWith('/') ? '' : '/'}${img}`;
           }
           const valor = p.valorDescuento != null ? p.valorDescuento : 0;
           const tipoDesc = p.tipoDescuento || 'PORCENTAJE';

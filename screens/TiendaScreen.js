@@ -72,7 +72,7 @@ const TiendaScreen = () => {
         setProductos(items.map((p, idx) => {
           let img = p.imagenUrl || p.imageUri || 'https://i.imgur.com/jrViBRq.jpeg';
           if (typeof img === 'string' && img.startsWith('/')) {
-            img = `http://${HOST}:8084${img}`;
+            img = `http://${HOST}:13084${img}`;
           }
           const precioNum = Number(p.precio || 1200);
           return {
