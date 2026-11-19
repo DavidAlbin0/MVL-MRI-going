@@ -16,6 +16,7 @@ import { Picker } from "@react-native-picker/picker";
 import { gql, useMutation, useLazyQuery } from "@apollo/client";
 import { useNavigation } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import MriService from "../services/mriApi";
 
 const CREAR_USUARIO = gql`
@@ -124,6 +125,24 @@ const extraeSexoDeCurp = (curpStr) => {
   return "Hombre";
 };
 
+const ENTIDADES_CURP = {
+  AS: "Aguascalientes", BC: "Baja California", BS: "Baja California Sur", CC: "Campeche",
+  CS: "Chiapas", CH: "Chihuahua", CL: "Coahuila", CM: "Colima", DF: "CDMX",
+  DG: "Durango", GT: "Guanajuato", GR: "Guerrero", HG: "Hidalgo", JC: "Jalisco",
+  MC: "Estado de México", MN: "Michoacán", MS: "Morelos", NT: "Nayarit",
+  NL: "Nuevo León", OC: "Oaxaca", PL: "Puebla", QT: "Querétaro", QR: "Quintana Roo",
+  SP: "San Luis Potosí", SL: "Sinaloa", SR: "Sonora", TC: "Tabasco", TS: "Tamaulipas",
+  TL: "Tlaxcala", VZ: "Veracruz", YN: "Yucatán", ZS: "Zacatecas",
+};
+
+const extraeEstadoDeCurp = (curpStr) => {
+  if (curpStr && curpStr.length >= 13) {
+    const code = curpStr.substring(11, 13).toUpperCase();
+    return ENTIDADES_CURP[code] || "Morelos";
+  }
+  return "Morelos";
+};
+
 const CrearCuenta = () => {
   const navigation = useNavigation();
 
@@ -138,8 +157,11 @@ const CrearCuenta = () => {
   const [esPacienteEncontrado, setEsPacienteEncontrado] = useState(false);
   const [cuentaCreadaExitosa, setCuentaCreadaExitosa] = useState(false);
 
-  // Selector de fecha
+  // Selector de fecha y estado
   const [modalFechaVisible, setModalFechaVisible] = useState(false);
+  const [modalEstadoVisible, setModalEstadoVisible] = useState(false);
+  const [consultandoCurp, setConsultandoCurp] = useState(false);
+  const [guardandoRegistro, setGuardandoRegistro] = useState(false);
   const [diaSel, setDiaSel] = useState("15");
   const [mesSel, setMesSel] = useState("05");
   const [anioSel, setAnioSel] = useState("1995");
@@ -190,8 +212,15 @@ const CrearCuenta = () => {
       return;
     }
 
+    setConsultandoCurp(true);
     try {
-      const { data } = await creacionPorCurp({ variables: { curp: curpLimpio } });
+      const timeoutPromise = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("timeout_curp")), 5000)
+      );
+      const { data } = await Promise.race([
+        creacionPorCurp({ variables: { curp: curpLimpio } }),
+        timeoutPromise,
+      ]);
 
       if (data && data.creacionPorCurp) {
         // Caso A: Paciente encontrado con expediente en MRI
@@ -211,7 +240,7 @@ const CrearCuenta = () => {
           apellidoMaterno: limpiaSoloLetras(pac.amat_Pac || ""),
           fechaNacimiento: pac.fecnac_Pac || fechaObj.fecha,
           sexo: pac.sexo_Pac === "F" || pac.sexo_Pac === "Mujer" ? "Mujer" : "Hombre",
-          entidadFederativaNacimiento: pac.entidad_nacimiento || "Morelos",
+          entidadFederativaNacimiento: pac.entidad_nacimiento || extraeEstadoDeCurp(curpLimpio),
           email: pac.correo_Pac || prev.email,
         }));
 
@@ -229,16 +258,30 @@ const CrearCuenta = () => {
           curp: curpLimpio,
           fechaNacimiento: fechaObj.fecha,
           sexo: extraeSexoDeCurp(curpLimpio),
+          entidadFederativaNacimiento: extraeEstadoDeCurp(curpLimpio),
         }));
 
         setModalNoEncontrado(true);
       }
     } catch (err) {
-      console.log("Error al consultar CURP:", err);
-      // Si ocurre error de red o similar, permitimos continuar
+      console.log("Error o timeout al consultar CURP:", err?.message || err);
+      // Si el servidor GraphQL está apagado o tarda >5s, autocompletamos datos desde el CURP
       setEsPacienteEncontrado(false);
-      setInput((prev) => ({ ...prev, curp: curpLimpio }));
+      const fechaObj = extraeFechaDeCurp(curpLimpio);
+      setDiaSel(fechaObj.dia);
+      setMesSel(fechaObj.mes);
+      setAnioSel(fechaObj.anio);
+
+      setInput((prev) => ({
+        ...prev,
+        curp: curpLimpio,
+        fechaNacimiento: fechaObj.fecha,
+        sexo: extraeSexoDeCurp(curpLimpio),
+        entidadFederativaNacimiento: extraeEstadoDeCurp(curpLimpio),
+      }));
       setModalNoEncontrado(true);
+    } finally {
+      setConsultandoCurp(false);
     }
   };
 
@@ -274,8 +317,43 @@ const CrearCuenta = () => {
       return;
     }
 
+    setGuardandoRegistro(true);
     try {
-      const data = await MriService.register(emailTrim, passTrim);
+      const payloadRegistro = {
+        curp: curpTrim,
+        nombre: nombreTrim,
+        apellidoPaterno: apatTrim,
+        apellidoMaterno: amatTrim,
+        username: userTrim,
+        fechaNacimiento: input.fechaNacimiento,
+        entidadFederativaNacimiento:
+          input.entidadFederativaNacimiento && input.entidadFederativaNacimiento !== "Selecciona un estado"
+            ? input.entidadFederativaNacimiento
+            : "Morelos",
+        sexo: input.sexo,
+      };
+
+      const data = await MriService.register(emailTrim, passTrim, payloadRegistro);
+
+      // Guardamos el perfil del paciente localmente para acceso inmediato en Cuenta
+      await AsyncStorage.setItem(
+        "userProfile",
+        JSON.stringify({ email: emailTrim, ...payloadRegistro })
+      );
+
+      // Sincronizar también en GraphQL (4040) si está encendido, sin bloquear el registro
+      Promise.race([
+        crearUsuario({
+          variables: {
+            input: {
+              ...payloadRegistro,
+              email: emailTrim,
+              password: passTrim,
+            },
+          },
+        }),
+        new Promise((res) => setTimeout(res, 3500)),
+      ]).catch(() => {});
 
       if (data && data.token) {
         setCuentaCreadaExitosa(true);
@@ -288,6 +366,8 @@ const CrearCuenta = () => {
       } else {
         setErrorForm(msg || "No se pudo registrar la cuenta. Verifica que los datos no estén duplicados.");
       }
+    } finally {
+      setGuardandoRegistro(false);
     }
   };
 
@@ -370,7 +450,7 @@ const CrearCuenta = () => {
               style={styles.modalPrimaryBtn}
               onPress={() => {
                 setCuentaCreadaExitosa(false);
-                navigation.navigate("Configuracion");
+                navigation.navigate("Cuenta");
               }}
               activeOpacity={0.85}
             >
@@ -449,6 +529,50 @@ const CrearCuenta = () => {
         </View>
       </Modal>
 
+      {/* MODAL 4: SELECTOR DE LUGAR DE NACIMIENTO */}
+      <Modal visible={modalEstadoVisible} transparent animationType="slide" onRequestClose={() => setModalEstadoVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalDatePickerCard, { maxHeight: "75%" }]}>
+            <View style={styles.modalPickerHeader}>
+              <Text style={styles.modalPickerTitle}>Lugar de Nacimiento</Text>
+              <TouchableOpacity onPress={() => setModalEstadoVisible(false)}>
+                <Ionicons name="close-circle" size={24} color="#94A3B8" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={true} style={{ marginTop: 10 }}>
+              {ESTADOS_MEXICO.filter((e) => e !== "Selecciona un estado").map((edo) => {
+                const isSelected = input.entidadFederativaNacimiento === edo;
+                return (
+                  <TouchableOpacity
+                    key={edo}
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      paddingVertical: 12,
+                      paddingHorizontal: 14,
+                      borderRadius: 10,
+                      backgroundColor: isSelected ? "#EFF6FF" : "transparent",
+                      borderBottomWidth: 1,
+                      borderBottomColor: "#F1F5F9",
+                    }}
+                    onPress={() => {
+                      setInput((prev) => ({ ...prev, entidadFederativaNacimiento: edo }));
+                      setModalEstadoVisible(false);
+                    }}
+                  >
+                    <Text style={{ fontSize: 15, color: isSelected ? "#000684" : "#1E293B", fontWeight: isSelected ? "700" : "500" }}>
+                      {edo}
+                    </Text>
+                    {isSelected && <Ionicons name="checkmark-circle" size={20} color="#000684" />}
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* INDICADOR DE PASOS */}
         <View style={styles.stepsRow}>
@@ -502,12 +626,12 @@ const CrearCuenta = () => {
             ) : null}
 
             <TouchableOpacity
-              style={[styles.primaryButton, validandoCurp && styles.buttonDisabled]}
+              style={[styles.primaryButton, consultandoCurp && styles.buttonDisabled]}
               onPress={handleConsultarCurp}
-              disabled={validandoCurp}
+              disabled={consultandoCurp}
               activeOpacity={0.85}
             >
-              {validandoCurp ? (
+              {consultandoCurp ? (
                 <View style={styles.btnLoadingRow}>
                   <ActivityIndicator size="small" color="#FFFFFF" style={{ marginRight: 8 }} />
                   <Text style={styles.primaryButtonText}>Consultando expedientes...</Text>
@@ -600,7 +724,7 @@ const CrearCuenta = () => {
               </View>
 
               {/* SELECTOR DE SEXO */}
-              <Text style={styles.inputLabel}>Sexo Biológico *</Text>
+              <Text style={styles.inputLabel}>Sexo *</Text>
               <View style={styles.sexoSelectorRow}>
                 <TouchableOpacity
                   style={[styles.sexoBtn, input.sexo === "Hombre" && styles.sexoBtnActive]}
@@ -632,17 +756,19 @@ const CrearCuenta = () => {
 
               {/* ENTIDAD FEDERATIVA */}
               <Text style={styles.inputLabel}>Lugar de Nacimiento</Text>
-              <View style={styles.pickerBox}>
-                <Picker
-                  selectedValue={input.entidadFederativaNacimiento}
-                  onValueChange={(val) => setInput({ ...input, entidadFederativaNacimiento: val })}
-                  style={styles.pickerFull}
-                >
-                  {ESTADOS_MEXICO.map((edo) => (
-                    <Picker.Item key={edo} label={edo} value={edo} />
-                  ))}
-                </Picker>
-              </View>
+              <TouchableOpacity
+                style={styles.dateSelectorBtn}
+                onPress={() => setModalEstadoVisible(true)}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="location-outline" size={20} color="#000684" style={{ marginRight: 10 }} />
+                <Text style={styles.dateSelectorText}>
+                  {input.entidadFederativaNacimiento && input.entidadFederativaNacimiento !== "Selecciona un estado"
+                    ? input.entidadFederativaNacimiento
+                    : "Selecciona un estado"}
+                </Text>
+                <Ionicons name="chevron-down" size={18} color="#64748B" style={{ marginLeft: "auto" }} />
+              </TouchableOpacity>
             </View>
 
             {/* SECCIÓN 2: CREDENCIALES DE ACCESO */}
@@ -718,10 +844,10 @@ const CrearCuenta = () => {
               <TouchableOpacity
                 style={[styles.primaryButton, guardandoUsuario && styles.buttonDisabled]}
                 onPress={handleCrearUsuario}
-                disabled={guardandoUsuario}
+                disabled={guardandoRegistro}
                 activeOpacity={0.85}
               >
-                {guardandoUsuario ? (
+                {guardandoRegistro ? (
                   <View style={styles.btnLoadingRow}>
                     <ActivityIndicator size="small" color="#FFFFFF" style={{ marginRight: 8 }} />
                     <Text style={styles.primaryButtonText}>Registrando paciente...</Text>

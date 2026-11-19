@@ -101,8 +101,12 @@ export const MriService = {
     return data;
   },
 
-  register: async (email, password) => {
-    const { data } = await apiClient.post(`${API_URLS.AUTH}/register`, { email, password });
+  register: async (email, password, extra = {}) => {
+    const { data } = await apiClient.post(`${API_URLS.AUTH}/register`, {
+      email,
+      password,
+      ...extra,
+    });
     return data;
   },
 

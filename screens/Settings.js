@@ -101,8 +101,19 @@ const Settings = () => {
       const storedToken = await AsyncStorage.getItem('token');
       setToken(storedToken);
       if (storedToken) {
-        const decoded = parseJwt(storedToken);
-        setUserData(decoded);
+        const decoded = parseJwt(storedToken) || {};
+        let localProfile = {};
+        try {
+          const rawProfile = await AsyncStorage.getItem('userProfile');
+          if (rawProfile) localProfile = JSON.parse(rawProfile);
+        } catch (_) {}
+        const emailToken = decoded.sub || decoded.email;
+        const useLocal = !localProfile.email || !emailToken || localProfile.email === emailToken;
+        setUserData({
+          ...(useLocal ? localProfile : {}),
+          ...decoded,
+          email: decoded.email || decoded.sub || localProfile.email,
+        });
       } else {
         setUserData(null);
       }
@@ -151,8 +162,28 @@ const Settings = () => {
       MriService.setAuthToken(tokenRecibido);
       setToken(tokenRecibido);
 
-      const decoded = parseJwt(tokenRecibido);
-      setUserData(decoded);
+      const decoded = parseJwt(tokenRecibido) || {};
+      let localProfile = {};
+      try {
+        const rawProfile = await AsyncStorage.getItem('userProfile');
+        if (rawProfile) localProfile = JSON.parse(rawProfile);
+      } catch (_) {}
+      const emailLogin = data?.email || decoded.sub || email.trim().toLowerCase();
+      const useLocal = localProfile.email && localProfile.email === emailLogin;
+      const mergedProfile = {
+        ...(useLocal ? localProfile : {}),
+        ...decoded,
+        ...(data?.curp ? { curp: data.curp } : {}),
+        ...(data?.nombre ? { nombre: data.nombre } : {}),
+        ...(data?.apellidoPaterno ? { apellidoPaterno: data.apellidoPaterno } : {}),
+        ...(data?.apellidoMaterno ? { apellidoMaterno: data.apellidoMaterno } : {}),
+        ...(data?.username ? { username: data.username } : {}),
+        ...(data?.fechaNacimiento ? { fechaNacimiento: data.fechaNacimiento } : {}),
+        ...(data?.entidadFederativaNacimiento ? { entidadFederativaNacimiento: data.entidadFederativaNacimiento } : {}),
+        ...(data?.sexo ? { sexo: data.sexo } : {}),
+        email: emailLogin,
+      };
+      setUserData(mergedProfile);
 
       setSessionLoadingText('Cargando expediente...');
       setSessionLoadingSub('Sincronizando recursos clínicos...');
@@ -307,16 +338,49 @@ const Settings = () => {
             </View>
             <View style={styles.patientInfo}>
               <Text style={styles.patientName}>
-                {userData?.nombre || userData?.username || 'Paciente Registrado'}
+                {userData?.nombre
+                  ? [userData.nombre, userData.apellidoPaterno, userData.apellidoMaterno].filter(Boolean).join(' ')
+                  : userData?.username || 'Paciente Registrado'}
               </Text>
+              {userData?.email ? (
+                <Text style={[styles.patientCurp, { marginTop: 2 }]} numberOfLines={1}>
+                  {userData.email}
+                </Text>
+              ) : null}
               <Text style={styles.patientCurp}>
-                {userData?.curp ? `CURP: ${userData.curp}` : 'Cuenta activa'}
+                {userData?.curp ? `CURP: ${userData.curp}` : 'CURP pendiente de vincular'}
               </Text>
+              {(userData?.sexo || userData?.fechaNacimiento || userData?.entidadFederativaNacimiento) ? (
+                <Text style={[styles.patientCurp, { fontSize: 12, color: '#64748B', marginTop: 2 }]}>
+                  {[
+                    userData?.sexo,
+                    userData?.fechaNacimiento,
+                    userData?.entidadFederativaNacimiento,
+                  ]
+                    .filter(Boolean)
+                    .join(' • ')}
+                </Text>
+              ) : null}
               <View style={styles.activeBadge}>
                 <Ionicons name="checkmark-circle" size={12} color="#137333" style={{ marginRight: 4 }} />
                 <Text style={styles.activeBadgeText}>Sesión Activa</Text>
               </View>
             </View>
+          </View>
+
+          {/* SECCIÓN 0: MI EXPEDIENTE Y MONEDERO */}
+          <Text style={styles.sectionHeading}>MI CUENTA DE PACIENTE</Text>
+          <View style={styles.cardGroup}>
+            <TouchableOpacity style={styles.optionRow} onPress={() => navigation.navigate('Perfil')} activeOpacity={0.7}>
+              <View style={[styles.iconBox, { backgroundColor: '#EFF6FF' }]}>
+                <Ionicons name="wallet-outline" size={22} color="#000684" />
+              </View>
+              <View style={styles.optionContent}>
+                <Text style={styles.optionTitle}>Monedero, Compras y Citas</Text>
+                <Text style={styles.optionSubtitle}>Consulta tu saldo, citas médicas y tickets</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
+            </TouchableOpacity>
           </View>
 
           {/* SECCIÓN 1: FORMATOS Y DOCUMENTOS */}
