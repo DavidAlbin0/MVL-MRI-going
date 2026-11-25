@@ -110,6 +110,16 @@ export const MriService = {
     return data;
   },
 
+  verificarRecuperacion: async (curp, email) => {
+    const { data } = await apiClient.post(`${API_URLS.AUTH}/forgot-password/verify`, { curp, email });
+    return data;
+  },
+
+  restablecerContrasena: async (curp, email, newPassword) => {
+    const { data } = await apiClient.post(`${API_URLS.AUTH}/forgot-password/reset`, { curp, email, newPassword });
+    return data;
+  },
+
   // --- HOME Y BANNERS ---
   getBanners: async () => {
     // 1. Intenta en el puerto 8082 (oficial)
@@ -233,7 +243,7 @@ export const MriService = {
 
   listarCitas: async (fecha) => {
     try {
-      const url = fecha ? `${API_URLS.CITAS}?fecha=${fecha}` : API_URLS.CITAS;
+      const url = fecha ? `${API_URLS.CITAS}?fecha=${fecha}` : `${API_URLS.CITAS}/mias`;
       const { data } = await apiClient.get(url);
       return Array.isArray(data) ? data : [];
     } catch (e) {
@@ -244,28 +254,29 @@ export const MriService = {
   // --- MONEDERO: SUBIR FOTO DEL TICKET FÍSICO ---
   subirTicket: async (params) => {
     const formData = new FormData();
-    formData.append('file', {
-      uri: params.imageUri,
-      name: `ticket_${Date.now()}.jpg`,
-      type: 'image/jpeg',
-    });
+    const imgUri = params.imageUri || params.fileUri;
+    if (imgUri && !imgUri.startsWith('data:')) {
+      formData.append('file', {
+        uri: imgUri,
+        name: params.fileName || `ticket_${Date.now()}.jpg`,
+        type: 'image/jpeg',
+      });
+    }
 
     formData.append('uuidTicket', params.uuidTicket);
     formData.append('userId', params.userId);
-    formData.append('pacienteNombre', params.pacienteNombre);
-    formData.append('pacienteCurp', params.pacienteCurp);
+    formData.append('pacienteNombre', params.pacienteNombre || 'Paciente MRI');
+    formData.append('pacienteCurp', params.pacienteCurp || '');
     formData.append('montoCompra', String(params.montoCompra));
 
     try {
-      const { data } = await apiClient.post(API_URLS.TICKETS, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      const { data } = await apiClient.post(API_URLS.TICKETS, formData);
       return { success: true, ticket: data };
     } catch (error) {
       if (error.response?.status === 409) {
-        return { success: false, error: 'Este ticket ya fue registrado previamente (antifraude).' };
+        return { success: false, code: 409, error: 'Este ticket ya fue registrado previamente (antifraude).' };
       }
-      return { success: false, error: 'Error al enviar el ticket para validación.' };
+      return { success: false, code: error.response?.status, error: error.message || 'Error al enviar el ticket para validación.' };
     }
   },
 

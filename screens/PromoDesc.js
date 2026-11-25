@@ -60,10 +60,18 @@ const PromoDesc = () => {
       try {
         const token = await AsyncStorage.getItem('token');
         if (!token) return;
+        MriService.setAuthToken(token);
         const payload = JSON.parse(atob(token.split('.')[1]));
-        setUserEmail(payload.userEmail || payload.email || '');
-        setUserNombre(payload.nombre || '');
-        setUserCurp(payload.curp || '');
+        let localProfile = {};
+        try {
+          const rawProfile = await AsyncStorage.getItem('userProfile');
+          if (rawProfile) localProfile = JSON.parse(rawProfile);
+        } catch {}
+        const emailResolved = payload.userEmail || payload.email || payload.sub || localProfile.email || '';
+        const useLocal = !localProfile.email || !emailResolved || localProfile.email === emailResolved;
+        setUserEmail(emailResolved);
+        setUserNombre(payload.nombre || (useLocal ? localProfile.nombre : '') || '');
+        setUserCurp(payload.curp || (useLocal ? localProfile.curp : '') || '');
       } catch {}
     };
     cargarPaciente();

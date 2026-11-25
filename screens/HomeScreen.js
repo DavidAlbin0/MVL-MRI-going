@@ -13,6 +13,9 @@ import {
   View,
   Modal,
   FlatList,
+  TextInput,
+  Alert,
+  ActivityIndicator,
 } from "react-native";
 import MapView, { Marker, PROVIDER_GOOGLE } from "react-native-maps";
 import { useNavigation, useFocusEffect } from "@react-navigation/native";
@@ -92,6 +95,14 @@ const HomeScreen = () => {
   const [selectedBranch, setSelectedBranch] = useState(null); // null = todas
   const [modalSucursales, setModalSucursales] = useState(false);
   const [modalLoginPromo, setModalLoginPromo] = useState(false);
+  const [modalCotizacion, setModalCotizacion] = useState(false);
+  const [cotNombre, setCotNombre] = useState("");
+  const [cotTelefono, setCotTelefono] = useState("");
+  const [cotEmail, setCotEmail] = useState("");
+  const [cotCurp, setCotCurp] = useState("");
+  const [cotSucursal, setCotSucursal] = useState("Cuernavaca Matriz (Plan de Ayala)");
+  const [cotEstudio, setCotEstudio] = useState("");
+  const [enviandoCot, setEnviandoCot] = useState(false);
   const [refreshKey, setRefreshKey] = useState(Date.now());
   const [carouselImages, setCarouselImages] = useState([]);
 
@@ -154,6 +165,54 @@ const HomeScreen = () => {
       }
     } catch (error) {
       console.log("Error al obtener ubicación:", error);
+    }
+  };
+
+  const handleOpenCotizacion = async () => {
+    try {
+      const rawProfile = await AsyncStorage.getItem("userProfile");
+      if (rawProfile) {
+        const prof = JSON.parse(rawProfile);
+        if (prof.nombre && !cotNombre) {
+          setCotNombre([prof.nombre, prof.apellidoPaterno, prof.apellidoMaterno].filter(Boolean).join(" "));
+        }
+        if (prof.email && !cotEmail) setCotEmail(prof.email);
+        if (prof.curp && !cotCurp) setCotCurp(prof.curp);
+      }
+    } catch (_) {}
+    setModalCotizacion(true);
+  };
+
+  const handleEnviarCotizacionCallCenter = async () => {
+    if (!cotNombre.trim() || !cotTelefono.trim() || !cotEstudio.trim()) {
+      Alert.alert("Datos requeridos", "Por favor ingresa tu nombre, teléfono y el estudio que deseas cotizar.");
+      return;
+    }
+    setEnviandoCot(true);
+    try {
+      const estudiosArr = cotEstudio
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .slice(0, 3);
+      const res = await MriService.solicitarCotizacion({
+        pacienteNombre: cotNombre.trim(),
+        pacienteTelefono: cotTelefono.trim(),
+        pacienteEmail: cotEmail.trim() || "paciente@mrimagen.com",
+        pacienteCurp: cotCurp.trim().toUpperCase(),
+        sucursal: cotSucursal,
+        estudios: estudiosArr.length > 0 ? estudiosArr : [cotEstudio.trim()],
+      });
+      setModalCotizacion(false);
+      setCotEstudio("");
+      Alert.alert(
+        "¡Cotización Enviada!",
+        `Folio asignado: ${res?.folio || "COT-MRI"}\n\nNuestro Call Center revisará tu solicitud y se pondrá en contacto contigo a la brevedad.`
+      );
+    } catch (err) {
+      Alert.alert("Error", err?.message || "No se pudo enviar la cotización. Puedes usar WhatsApp directamente.");
+    } finally {
+      setEnviandoCot(false);
     }
   };
 
@@ -323,7 +382,7 @@ const HomeScreen = () => {
             {/* Botón Cotizaciones (Verde) */}
             <TouchableOpacity
               style={styles.cardPatoWrapper}
-              onPress={handleWhatsApp}
+              onPress={handleOpenCotizacion}
               activeOpacity={0.88}
             >
               <Image
@@ -633,7 +692,7 @@ const HomeScreen = () => {
                 style={styles.promoModalBtnLogin}
                 onPress={() => {
                   setModalLoginPromo(false);
-                  navigation.navigate("Configuracion");
+                  navigation.navigate("Cuenta");
                 }}
                 activeOpacity={0.85}
               >
@@ -648,6 +707,130 @@ const HomeScreen = () => {
               >
                 <Text style={styles.promoModalBtnCancelText}>Continuar explorando</Text>
               </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
+
+        {/* MODAL COTIZACIONES CALL CENTER + WHATSAPP */}
+        <Modal
+          visible={modalCotizacion}
+          transparent={true}
+          animationType="slide"
+          onRequestClose={() => setModalCotizacion(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={[styles.modalSucursalContent, { maxHeight: "88%" }]}>
+              <View style={styles.modalSucursalHeader}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.modalSucursalTitle}>Cotizar Estudios</Text>
+                  <Text style={styles.modalSucursalSub}>
+                    Envía tu solicitud al Call Center o cotiza por WhatsApp
+                  </Text>
+                </View>
+                <TouchableOpacity onPress={() => setModalCotizacion(false)}>
+                  <Ionicons name="close-circle" size={26} color="#94A3B8" />
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView showsVerticalScrollIndicator={false} style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
+                <Text style={{ fontSize: 12, fontWeight: "700", color: "#334155", marginTop: 10, marginBottom: 4 }}>
+                  Nombre completo *
+                </Text>
+                <TextInput
+                  style={{ borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontSize: 14, color: "#0F172A", backgroundColor: "#F8FAFC" }}
+                  placeholder="Ej. David Albino"
+                  placeholderTextColor="#94A3B8"
+                  value={cotNombre}
+                  onChangeText={setCotNombre}
+                />
+
+                <Text style={{ fontSize: 12, fontWeight: "700", color: "#334155", marginTop: 10, marginBottom: 4 }}>
+                  Teléfono / WhatsApp *
+                </Text>
+                <TextInput
+                  style={{ borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontSize: 14, color: "#0F172A", backgroundColor: "#F8FAFC" }}
+                  placeholder="Ej. 7771234567"
+                  placeholderTextColor="#94A3B8"
+                  keyboardType="phone-pad"
+                  value={cotTelefono}
+                  onChangeText={setCotTelefono}
+                />
+
+                <Text style={{ fontSize: 12, fontWeight: "700", color: "#334155", marginTop: 10, marginBottom: 4 }}>
+                  Sucursal de preferencia
+                </Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 4 }}>
+                  {[
+                    "Cuernavaca Matriz (Plan de Ayala)",
+                    "Jiutepec (Plaza Jiutepec)",
+                    "Cuautla",
+                    "Jojutla",
+                  ].map((suc) => {
+                    const active = cotSucursal === suc;
+                    return (
+                      <TouchableOpacity
+                        key={suc}
+                        onPress={() => setCotSucursal(suc)}
+                        style={{
+                          paddingHorizontal: 12,
+                          paddingVertical: 6,
+                          borderRadius: 16,
+                          backgroundColor: active ? "#000684" : "#F1F5F9",
+                          marginRight: 8,
+                        }}
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: "600", color: active ? "#FFFFFF" : "#334155" }}>
+                          {suc.split(" (")[0]}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+
+                <Text style={{ fontSize: 12, fontWeight: "700", color: "#334155", marginTop: 10, marginBottom: 4 }}>
+                  Estudio(s) a cotizar *
+                </Text>
+                <TextInput
+                  style={{ borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontSize: 14, color: "#0F172A", backgroundColor: "#F8FAFC", minHeight: 54 }}
+                  placeholder="Ej. Resonancia Magnética de Cráneo, Química Sanguínea"
+                  placeholderTextColor="#94A3B8"
+                  multiline
+                  value={cotEstudio}
+                  onChangeText={setCotEstudio}
+                />
+
+                <TouchableOpacity
+                  style={{ backgroundColor: "#000684", borderRadius: 12, paddingVertical: 13, alignItems: "center", marginTop: 16, flexDirection: "row", justifyContent: "center" }}
+                  onPress={handleEnviarCotizacionCallCenter}
+                  disabled={enviandoCot}
+                  activeOpacity={0.85}
+                >
+                  {enviandoCot ? (
+                    <ActivityIndicator color="#FFFFFF" size="small" />
+                  ) : (
+                    <>
+                      <Ionicons name="send" size={16} color="#FFFFFF" style={{ marginRight: 8 }} />
+                      <Text style={{ color: "#FFFFFF", fontWeight: "bold", fontSize: 14 }}>
+                        Enviar al Call Center
+                      </Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={{ backgroundColor: "#25D366", borderRadius: 12, paddingVertical: 13, alignItems: "center", marginTop: 10, marginBottom: 16, flexDirection: "row", justifyContent: "center" }}
+                  onPress={() => {
+                    setModalCotizacion(false);
+                    handleWhatsApp();
+                  }}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="logo-whatsapp" size={18} color="#FFFFFF" style={{ marginRight: 8 }} />
+                  <Text style={{ color: "#FFFFFF", fontWeight: "bold", fontSize: 14 }}>
+                    Cotizar Directo por WhatsApp
+                  </Text>
+                </TouchableOpacity>
+              </ScrollView>
             </View>
           </View>
         </Modal>

@@ -187,16 +187,22 @@ const ProfileScreen = () => {
     }
     setSubiendoTicket(true);
     try {
-      await MriService.subirTicket({
-        fileUri: "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
-        fileName: "ticket.jpg",
+      const res = await MriService.subirTicket({
         uuidTicket: uuidTicketInput.trim(),
         userId: emailUsuario || "paciente@mrimagen.com",
         pacienteNombre: nombreUsuario,
         pacienteCurp: curpUsuario,
         montoCompra: Number(montoTicketInput || 0),
       });
-      alert("¡Ticket registrado con éxito! Tu saldo se actualizará.");
+      if (!res?.success) {
+        if (res?.code === 409) {
+          alert("⚠️ Este ticket ya fue registrado previamente en el sistema.");
+        } else {
+          alert(res?.error || "Error al subir el ticket.");
+        }
+        return;
+      }
+      alert("¡Ticket registrado con éxito! Tu saldo se actualizará cuando sea validado.");
       setUuidTicketInput("");
       setMontoTicketInput("");
       consultarSaldoMicroservicio(curpUsuario, emailUsuario);
@@ -224,15 +230,27 @@ const ProfileScreen = () => {
       const storedToken = await AsyncStorage.getItem("token");
       setToken(storedToken);
       if (storedToken) {
+        MriService.setAuthToken(storedToken);
         const decoded = parseJwt(storedToken);
-        if (decoded) {
-          setNombreUsuario(decoded.nombre || decoded.username || "Paciente");
-          setCurpUsuario(decoded.curp || "");
-          setEmailUsuario(decoded.userEmail || decoded.email || "");
-          if (decoded.curp) {
-            getMonedero({ variables: { curp: decoded.curp } });
-            consultarSaldoMicroservicio(decoded.curp, decoded.userEmail || decoded.email);
-          }
+        let localProfile = {};
+        try {
+          const rawProfile = await AsyncStorage.getItem("userProfile");
+          if (rawProfile) localProfile = JSON.parse(rawProfile);
+        } catch (_) {}
+
+        const emailResolved = decoded?.userEmail || decoded?.email || decoded?.sub || localProfile.email || "";
+        const useLocal = !localProfile.email || !emailResolved || localProfile.email === emailResolved;
+        const curpResolved = decoded?.curp || (useLocal ? localProfile.curp : "") || "";
+        const nombreResolved = decoded?.nombre || decoded?.username || (useLocal ? localProfile.nombre : "") || "Paciente";
+
+        setNombreUsuario(nombreResolved);
+        setCurpUsuario(curpResolved);
+        setEmailUsuario(emailResolved);
+        if (curpResolved) {
+          getMonedero({ variables: { curp: curpResolved } });
+          consultarSaldoMicroservicio(curpResolved, emailResolved);
+        } else if (emailResolved) {
+          consultarSaldoMicroservicio("", emailResolved);
         }
       } else {
         setNombreUsuario("");

@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import { useQuery, gql, useApolloClient } from "@apollo/client";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   FlatList,
@@ -87,26 +87,42 @@ const HistorialStudio = () => {
   const [labLoading, setLabLoading] = useState(true);
   const [labs, setLabs] = useState([]);
 
-  useEffect(() => {
-    const getTokenAndDecode = async () => {
-      try {
-        const storedToken = await AsyncStorage.getItem("token");
-        setToken(storedToken);
+  useFocusEffect(
+    useCallback(() => {
+      const getTokenAndDecode = async () => {
+        try {
+          const storedToken = await AsyncStorage.getItem("token");
+          setToken(storedToken);
 
-        if (storedToken) {
-          const decodedToken = JSON.parse(
-            base64.decode(storedToken.split(".")[1])
-          );
-          const curpFromToken = decodedToken.curp;
-          setCurp(curpFromToken);
+          if (storedToken) {
+            const decodedToken = JSON.parse(
+              base64.decode(storedToken.split(".")[1])
+            );
+            let curpFromToken = decodedToken.curp;
+            if (!curpFromToken) {
+              try {
+                const rawProfile = await AsyncStorage.getItem("userProfile");
+                if (rawProfile) {
+                  const prof = JSON.parse(rawProfile);
+                  const emailToken = decodedToken.sub || decodedToken.email;
+                  if (!prof.email || !emailToken || prof.email === emailToken) {
+                    curpFromToken = prof.curp;
+                  }
+                }
+              } catch (_) {}
+            }
+            setCurp(curpFromToken || null);
+          } else {
+            setCurp(null);
+          }
+        } catch (error) {
+          console.error("Error al obtener y decodificar el token:", error);
         }
-      } catch (error) {
-        console.error("Error al obtener y decodificar el token:", error);
-      }
-    };
+      };
 
-    getTokenAndDecode();
-  }, []);
+      getTokenAndDecode();
+    }, [])
+  );
 
   const { loading: queryLoading, data } = useQuery(OBTENER_ARCHIVOS_POR_CURP, {
     variables: { curp },

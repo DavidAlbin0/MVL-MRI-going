@@ -14,6 +14,7 @@ import {
 import { gql, useMutation, useLazyQuery } from '@apollo/client';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
+import MriService from '../services/mriApi';
 
 const VERIFICAR_USUARIO = gql`
   query VerificarUsuarioRecuperacion($curp: String!, $email: String!) {
@@ -57,6 +58,9 @@ const RestablecerContra = () => {
   });
   const [actualizarContrasena, { loading: guardandoPassword }] = useMutation(ACTUALIZAR_CONTRASENA);
 
+  const [buscandoLocal, setBuscandoLocal] = useState(false);
+  const [guardandoLocal, setGuardandoLocal] = useState(false);
+
   // Manejador del Paso 1: Buscar cuenta
   const handleBuscarCuenta = async () => {
     setErrorMsg('');
@@ -73,19 +77,32 @@ const RestablecerContra = () => {
       return;
     }
 
+    setBuscandoLocal(true);
     try {
-      const { data } = await verificarUsuario({
-        variables: { curp: curpLimpio, email: emailLimpio },
-      });
-
-      if (data && data.verificarUsuarioRecuperacion) {
-        setUsuarioEncontrado(data.verificarUsuarioRecuperacion);
+      const restRes = await MriService.verificarRecuperacion(curpLimpio, emailLimpio);
+      if (restRes && restRes.valid) {
+        setUsuarioEncontrado(restRes);
         setPaso(2);
-      } else {
-        setErrorMsg('No encontramos ninguna cuenta registrada con estos datos.');
+        return;
       }
-    } catch (err) {
-      setErrorMsg('No se encontró ninguna cuenta registrada que coincida con ese CURP y correo electrónico.');
+    } catch (restErr) {
+      try {
+        const timeoutPromise = new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('timeout')), 4500)
+        );
+        const { data } = await Promise.race([
+          verificarUsuario({ variables: { curp: curpLimpio, email: emailLimpio } }),
+          timeoutPromise,
+        ]);
+        if (data && data.verificarUsuarioRecuperacion) {
+          setUsuarioEncontrado(data.verificarUsuarioRecuperacion);
+          setPaso(2);
+          return;
+        }
+      } catch (_) {}
+      setErrorMsg(restErr?.message || 'No se encontró ninguna cuenta registrada que coincida con ese CURP y correo electrónico.');
+    } finally {
+      setBuscandoLocal(false);
     }
   };
 
@@ -110,18 +127,26 @@ const RestablecerContra = () => {
       return;
     }
 
+    setGuardandoLocal(true);
     try {
-      await actualizarContrasena({
-        variables: {
-          curp: curp.trim().toUpperCase(),
-          email: email.trim().toLowerCase(),
-          nuevaContrasena: pass,
-        },
-      });
+      const curpLimpio = curp.trim().toUpperCase();
+      const emailLimpio = email.trim().toLowerCase();
+
+      await MriService.restablecerContrasena(curpLimpio, emailLimpio, pass);
+
+      // Sincronización no bloqueante con GraphQL (4040) si estuviera encendido
+      Promise.race([
+        actualizarContrasena({
+          variables: { curp: curpLimpio, email: emailLimpio, nuevaContrasena: pass },
+        }),
+        new Promise((res) => setTimeout(res, 3000)),
+      ]).catch(() => {});
 
       setModalExito(true);
     } catch (err) {
-      setErrorMsg('Hubo un error al actualizar la contraseña. Inténtalo nuevamente.');
+      setErrorMsg(err?.message || 'Hubo un error al actualizar la contraseña. Inténtalo nuevamente.');
+    } finally {
+      setGuardandoLocal(false);
     }
   };
 
@@ -161,7 +186,7 @@ const RestablecerContra = () => {
               style={styles.modalPrimaryBtn}
               onPress={() => {
                 setModalExito(false);
-                navigation.navigate('Configuracion');
+                navigation.navigate('Cuenta');
               }}
               activeOpacity={0.85}
             >
