@@ -292,13 +292,6 @@ const Settings = () => {
     <Modal visible={sessionLoading} transparent animationType="fade" statusBarTranslucent>
       <View style={styles.sessionLoadingOverlay}>
         <View style={styles.sessionLoadingCard}>
-          <Animated.View style={[styles.sessionLoadingLogoBox, { transform: [{ scale: pulseAnim }] }]}>
-            <Image
-              source={require('../assets/logos/logoph.png')}
-              style={styles.sessionLoadingLogo}
-              resizeMode="contain"
-            />
-          </Animated.View>
           <View style={styles.sessionSpinnerBox}>
             <ActivityIndicator size="large" color="#000684" />
           </View>
@@ -496,11 +489,6 @@ const Settings = () => {
 
           {/* FOOTER VERSIÓN */}
           <View style={styles.footerContainer}>
-            <Image
-              source={require('../assets/logos/logoph.png')}
-              style={styles.footerLogo}
-              resizeMode="contain"
-            />
             <Text style={styles.footerVersion}>Imagen Médica MRI • Versión 1.0.0</Text>
             <Text style={styles.footerCopyright}>Calidad y calidez para tu salud</Text>
           </View>
@@ -541,13 +529,8 @@ const Settings = () => {
       {renderSessionLoadingModal()}
 
       <ScrollView contentContainerStyle={styles.loginScroll} showsVerticalScrollIndicator={false}>
-        {/* LOGO Y ENCABEZADO */}
+        {/* ENCABEZADO */}
         <View style={styles.loginHeader}>
-          <Image
-            source={require('../assets/logos/logoph.png')}
-            style={styles.loginLogo}
-            resizeMode="contain"
-          />
           <View style={styles.loginBadge}>
             <Ionicons name="lock-closed" size={12} color="#000684" style={{ marginRight: 4 }} />
             <Text style={styles.loginBadgeText}>PORTAL DE PACIENTES</Text>

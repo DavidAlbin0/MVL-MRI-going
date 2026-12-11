@@ -10,8 +10,7 @@ const GastroEnter = () => {
         
       <SafeAreaView  style={styles.derechaflex}>
         <View>
-        <Image source={require('../../assets/logos/logoph.png')} style={styles.imagen}/>
-      <SafeAreaView>
+        <SafeAreaView>
           <Text style={styles.titulo}>Endoscopia.</Text>
           <Text style={styles.subtitulo2}>¿Qué es?</Text>
       </SafeAreaView>

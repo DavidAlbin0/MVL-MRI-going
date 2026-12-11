@@ -319,11 +319,7 @@ const TiendaScreen = () => {
       {/* Header Tienda */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <Image
-            source={require("../assets/logos/logoph.png")}
-            style={styles.logoHeader}
-          />
-          <Text style={styles.headerTitle}>Tienda MRI</Text>
+          <Text style={styles.headerTitle}>Tienda</Text>
         </View>
         <TouchableOpacity
           style={styles.carritoBtn}

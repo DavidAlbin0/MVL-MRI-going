@@ -267,7 +267,7 @@ function App() {
   useEffect(() => {
     const splashTimer = setTimeout(() => {
       setShowSplash(false);
-    }, 11030);
+    }, 8030);
     return () => clearTimeout(splashTimer);
   }, []);
 

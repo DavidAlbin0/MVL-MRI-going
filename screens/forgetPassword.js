@@ -7,10 +7,6 @@ const forgetPassword = () => {
     <ApolloProvider client={client}>
       <SafeAreaView style={styles.background}>
         <ScrollView contentContainerStyle={styles.container}>
-          <Image
-            source={require('../assets/logos/logoph.png')}
-            style={styles.imglogo}
-          />
           <TextInput
             style={styles.input}
             autoCompleteType="email"

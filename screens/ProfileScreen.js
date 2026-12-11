@@ -701,11 +701,6 @@ const ProfileScreen = () => {
             {/* ENCABEZADO PERFIL */}
             <View style={styles.profileHeader}>
               <View style={styles.profileHeaderTop}>
-                <Image
-                  source={require("../assets/logos/logoph.png")}
-                  style={styles.headerLogo}
-                  resizeMode="contain"
-                />
                 <View style={styles.onlineBadge}>
                   <View style={styles.onlineDot} />
                   <Text style={styles.onlineBadgeText}>En Línea</Text>
