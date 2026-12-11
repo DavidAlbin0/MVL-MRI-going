@@ -242,6 +242,22 @@ function MyStack() {
   );
 }
 
+const CuentaStackNavigator = createStackNavigator();
+
+function CuentaStack() {
+  return (
+    <ApolloProvider client={client}>
+      <CuentaStackNavigator.Navigator screenOptions={{ headerShown: false }}>
+        <CuentaStackNavigator.Screen name="CuentaMain" component={Settings} />
+        <CuentaStackNavigator.Screen name="CrearCuenta" component={CrearCuenta} />
+        <CuentaStackNavigator.Screen name="RestablecerContra" component={RestablecerContra} />
+        <CuentaStackNavigator.Screen name="Perfil" component={ProfileScreen} />
+        <CuentaStackNavigator.Screen name="Datos Personales" component={DatosPer} />
+      </CuentaStackNavigator.Navigator>
+    </ApolloProvider>
+  );
+}
+
 const Tab = createBottomTabNavigator();
 
 function App() {
@@ -351,7 +367,7 @@ function App() {
             listeners={({ navigation }) => ({
               tabPress: (e) => {
                 e.preventDefault();
-                navigation.navigate("InicioScreen", { screen: "HomeScreen" });
+                navigation.navigate("Inicio", { screen: "InicioScreen" });
               },
             })}
           />
@@ -360,7 +376,7 @@ function App() {
           <Tab.Screen name="Sucursales" component={SucursalesScreen} />
           <Tab.Screen
             name="Cuenta"
-            component={Settings}
+            component={CuentaStack}
             options={{
               tabBarLabel: "Cuenta",
             }}

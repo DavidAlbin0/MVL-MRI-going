@@ -213,7 +213,7 @@ const PromoDesc = () => {
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.backButton}
-          onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
+          onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Inicio'))}
           activeOpacity={0.7}
         >
           <Ionicons name="chevron-back" size={24} color="#000684" />

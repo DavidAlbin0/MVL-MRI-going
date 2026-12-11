@@ -158,11 +158,16 @@ const Settings = () => {
         throw new Error('Credenciales incorrectas o servidor no disponible.');
       }
 
+      const decoded = parseJwt(tokenRecibido) || {};
+      const userRole = (data?.role || decoded.role || 'ROLE_USER').toUpperCase();
+      if (userRole !== 'ROLE_USER') {
+        throw new Error('Esta app es exclusiva para pacientes. El personal administrativo debe ingresar desde el Portal Web.');
+      }
+
       await AsyncStorage.setItem('token', tokenRecibido);
       MriService.setAuthToken(tokenRecibido);
       setToken(tokenRecibido);
 
-      const decoded = parseJwt(tokenRecibido) || {};
       let localProfile = {};
       try {
         const rawProfile = await AsyncStorage.getItem('userProfile');
@@ -235,7 +240,7 @@ const Settings = () => {
 
       setSessionLoading(false);
       forceUpdate();
-      navigation.navigate('InicioScreen');
+      navigation.navigate('Inicio', { screen: 'InicioScreen' });
     } catch (error) {
       console.log('Error al cerrar sesión:', error);
       setSessionLoading(false);

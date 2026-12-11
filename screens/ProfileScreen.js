@@ -920,7 +920,7 @@ const ProfileScreen = () => {
 
             <TouchableOpacity
               style={styles.btnGuestLogin}
-              onPress={() => navigation.navigate("Configuracion")}
+              onPress={() => navigation.navigate("Cuenta")}
               activeOpacity={0.85}
             >
               <Ionicons name="log-in-outline" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />

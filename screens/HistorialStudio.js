@@ -231,14 +231,16 @@ const HistorialStudio = () => {
     <SafeAreaView style={styles.container}>
       {/* HEADER SUPERIOR CON BOTÓN DE REGRESO */}
       <View style={styles.topHeader}>
-        <TouchableOpacity
-          style={styles.backButton}
-          onPress={() => navigation.goBack()}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
-          <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
-        </TouchableOpacity>
-        <View style={{ flex: 1, marginLeft: 12 }}>
+        {navigation.canGoBack() ? (
+          <TouchableOpacity
+            style={styles.backButton}
+            onPress={() => navigation.goBack()}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
+          </TouchableOpacity>
+        ) : null}
+        <View style={{ flex: 1, marginLeft: navigation.canGoBack() ? 12 : 0 }}>
           <Text style={styles.topHeaderTitle}>Historial de Estudios</Text>
           <Text style={styles.topHeaderSub}>Resultados, reportes y laboratorios</Text>
         </View>
@@ -256,7 +258,7 @@ const HistorialStudio = () => {
             </Text>
             <TouchableOpacity
               style={styles.loggedOutBtn}
-              onPress={() => navigation.navigate("Configuracion")}
+              onPress={() => navigation.navigate("Cuenta")}
               activeOpacity={0.85}
             >
               <Text style={styles.loggedOutBtnText}>Iniciar Sesión Ahora</Text>
