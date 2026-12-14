@@ -349,6 +349,7 @@ const ProfileScreen = () => {
   };
 
   const abrirMonedero = () => {
+    consultarSaldoMicroservicio(curpUsuario, emailUsuario);
     if (curpUsuario) {
       getMonedero({ variables: { curp: curpUsuario } });
     }

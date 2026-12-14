@@ -102,6 +102,7 @@ export function formatCodigo16(raw = '') {
 }
 
 export const MriService = {
+  setAuthToken,
   // --- AUTENTICACIÓN ---
   login: async (email, password) => {
     const { data } = await apiClient.post(`${API_URLS.AUTH}/login`, { email, password });
