@@ -19,6 +19,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { gql, useLazyQuery } from "@apollo/client";
 import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import base64 from "base-64";
+import * as ImagePicker from "expo-image-picker";
 import MriService from "../services/mriApi";
 
 const OBTENER_COMPRAS = gql`
@@ -81,14 +82,19 @@ const ProfileScreen = () => {
   const [cargandoSaldoRest, setCargandoSaldoRest] = useState(false);
   const [uuidTicketInput, setUuidTicketInput] = useState("");
   const [montoTicketInput, setMontoTicketInput] = useState("");
+  const [ticketImageUri, setTicketImageUri] = useState(null);
   const [subiendoTicket, setSubiendoTicket] = useState(false);
 
-  // Estados para Pre-Citas y Salas Call Center (Microservicio :8084)
+  // Estados para Pre-Citas Call Center (Microservicio :8084)
   const [modalCitas, setModalCitas] = useState(false);
   const [tabCitas, setTabCitas] = useState("agendar"); // 'agendar' | 'historial'
   const [sucursalCita, setSucursalCita] = useState("Cuernavaca Matriz (Plan de Ayala)");
-  const [estudioCita, setEstudioCita] = useState("Resonancia Magnética de Cráneo");
-  const [salaCita, setSalaCita] = useState("Sala de Resonancia Magnética 1");
+  const [catalogoEstudios, setCatalogoEstudios] = useState([]);
+  const [estudioCita, setEstudioCita] = useState("");
+  const [modalEstudioCita, setModalEstudioCita] = useState(false);
+  const [modalCalendarioCita, setModalCalendarioCita] = useState(false);
+  const [calMonth, setCalMonth] = useState(() => new Date().getMonth());
+  const [calYear, setCalYear] = useState(() => new Date().getFullYear());
   const [fechaCita, setFechaCita] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 1);
@@ -145,28 +151,62 @@ const ProfileScreen = () => {
     }
   };
 
+  const cargarCatalogoSucursal = useCallback(async () => {
+    try {
+      const data = await MriService.getCatalogoEstudios();
+      if (Array.isArray(data) && data.length > 0) {
+        setCatalogoEstudios(data);
+      }
+    } catch (_) {}
+  }, []);
+
+  useEffect(() => {
+    cargarCatalogoSucursal();
+  }, [cargarCatalogoSucursal]);
+
+  const estudiosDisponiblesSucursal = React.useMemo(() => {
+    const sucShort = sucursalCita.split(" (")[0].toLowerCase();
+    const list = catalogoEstudios.filter((p) => {
+      if (!p.sucursales || p.sucursales.length === 0) return true;
+      return p.sucursales.some((s) => s.toLowerCase().includes(sucShort));
+    });
+    if (list.length > 0) return list.map((p) => p.nombre);
+    return [
+      "Resonancia Magnética de Cráneo",
+      "Resonancia de Columna",
+      "Tomografía Multicorte",
+      "Mastografía + Ultrasonido",
+      "Química Sanguínea",
+    ];
+  }, [catalogoEstudios, sucursalCita]);
+
+  useEffect(() => {
+    if (!estudiosDisponiblesSucursal.includes(estudioCita)) {
+      setEstudioCita(estudiosDisponiblesSucursal[0] || "");
+    }
+  }, [estudiosDisponiblesSucursal]);
+
   const handleAgendarCita = async () => {
     if (!estudioCita.trim() || !fechaCita.trim() || !horaCita.trim()) {
-      alert("Por favor completa el estudio, fecha y horario de la cita.");
+      alert("Por favor selecciona el estudio, fecha y horario de la cita.");
       return;
     }
     setAgendandoCita(true);
     try {
       const payload = {
-        pacienteNombre: nombreUsuario || "David Albino",
+        pacienteNombre: nombreUsuario || "Paciente MRI",
         pacienteTelefono: telefonoCita.trim() || "777 362 0260",
         pacienteEmail: emailUsuario || "paciente@mri.com",
-        pacienteCurp: curpUsuario || "AIGD981010HDFLRV88",
+        pacienteCurp: curpUsuario || "",
         estudio: estudioCita.trim(),
         sucursal: sucursalCita,
-        sala: salaCita,
         fechaCita: fechaCita.trim(),
         horaCita: horaCita.trim(),
       };
       const res = await MriService.agendarCita(payload);
       if (res.success && res.cita) {
         alert(
-          `¡Pre-Cita Registrada!\n\nFolio: ${res.cita.folioCita || "CITA-MRI"}\nEstado: PENDIENTE\n\nEl Call Center validará la sala (${salaCita}) y confirmará tu cita.`
+          `¡Pre-Cita Registrada!\n\nFolio: ${res.cita.folioCita || "CITA-MRI"}\nEstado: PENDIENTE\n\nNuestro Call Center confirmará tu cita.`
         );
         setTabCitas("historial");
         cargarMisCitas();
@@ -180,14 +220,47 @@ const ProfileScreen = () => {
     }
   };
 
+  const seleccionarImagenTicket = async (usarCamara) => {
+    try {
+      if (usarCamara) {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) {
+          alert("Se requiere permiso de cámara para fotografiar el ticket.");
+          return;
+        }
+        const res = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.75 });
+        if (!res.canceled && res.assets?.[0]?.uri) {
+          setTicketImageUri(res.assets[0].uri);
+        }
+      } else {
+        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) {
+          alert("Se requiere permiso de galería para seleccionar la imagen del ticket.");
+          return;
+        }
+        const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.75 });
+        if (!res.canceled && res.assets?.[0]?.uri) {
+          setTicketImageUri(res.assets[0].uri);
+        }
+      }
+    } catch (e) {
+      alert("No se pudo abrir el selector de imagen.");
+    }
+  };
+
   const handleSubirTicket = async () => {
     if (!uuidTicketInput.trim()) {
       alert("Por favor ingresa el Folio / UUID del Ticket impreso.");
       return;
     }
+    if (!montoTicketInput.trim() || Number(montoTicketInput) <= 0) {
+      alert("Por favor ingresa un monto de compra válido.");
+      return;
+    }
     setSubiendoTicket(true);
     try {
       const res = await MriService.subirTicket({
+        imageUri: ticketImageUri,
         uuidTicket: uuidTicketInput.trim(),
         userId: emailUsuario || "paciente@mrimagen.com",
         pacienteNombre: nombreUsuario,
@@ -205,6 +278,7 @@ const ProfileScreen = () => {
       alert("¡Ticket registrado con éxito! Tu saldo se actualizará cuando sea validado.");
       setUuidTicketInput("");
       setMontoTicketInput("");
+      setTicketImageUri(null);
       consultarSaldoMicroservicio(curpUsuario, emailUsuario);
       if (curpUsuario) getMonedero({ variables: { curp: curpUsuario } });
     } catch (err) {
@@ -294,136 +368,120 @@ const ProfileScreen = () => {
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle={token ? "light-content" : "dark-content"} backgroundColor={token ? "#000684" : "#FFFFFF"} />
 
-      {/* MODAL MIS COMPRAS */}
-      <Modal visible={modalCompras} transparent animationType="slide" onRequestClose={() => setModalCompras(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCardLarge}>
-            <View style={styles.modalHeaderRow}>
-              <View style={{ flexDirection: "row", alignItems: "center" }}>
-                <View style={[styles.modalIconBadge, { backgroundColor: "#EEF2FF" }]}>
-                  <Ionicons name="bag-check" size={22} color="#000684" />
-                </View>
-                <View>
-                  <Text style={styles.modalTitle}>Mis Compras</Text>
-                  <Text style={styles.modalSubtitle}>Historial de órdenes y pagos</Text>
-                </View>
-              </View>
-              <TouchableOpacity onPress={() => setModalCompras(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                <Ionicons name="close-circle" size={26} color="#94A3B8" />
-              </TouchableOpacity>
-            </View>
-
-            {loadingCompras ? (
-              <ActivityIndicator size="large" color="#000684" style={{ marginVertical: 36 }} />
-            ) : dataCompras && dataCompras.obtenerComprasPorCurp && dataCompras.obtenerComprasPorCurp.length > 0 ? (
-              <FlatList
-                data={dataCompras.obtenerComprasPorCurp}
-                keyExtractor={(item, idx) => item.id || idx.toString()}
-                showsVerticalScrollIndicator={false}
-                renderItem={({ item }) => (
-                  <View style={styles.cardItemCompra}>
-                    <View style={styles.compraHeaderRow}>
-                      <Text style={styles.folioText}>Folio: {item.folio || "MRI-ORD-000"}</Text>
-                      <View style={styles.badgeEstatus}>
-                        <Text style={styles.badgeEstatusText}>{item.estatus || "Completado"}</Text>
-                      </View>
-                    </View>
-                    <Text style={styles.compraProductoTitle}>{item.producto}</Text>
-                    <View style={styles.compraFooterRow}>
-                      <Text style={styles.compraFechaText}>📅 {item.fechaCompra || "Reciente"}</Text>
-                      <Text style={styles.compraPrecioText}>${item.precio}</Text>
-                    </View>
-                  </View>
-                )}
-                style={{ width: "100%", maxHeight: 380 }}
-              />
-            ) : (
-              <View style={styles.emptyContainer}>
-                <Ionicons name="cart-outline" size={48} color="#CBD5E1" />
-                <Text style={styles.emptyTitle}>Aún no tienes compras</Text>
-                <Text style={styles.emptyText}>Tus estudios adquiridos en la tienda digital aparecerán aquí.</Text>
-              </View>
-            )}
-
-            <TouchableOpacity style={styles.btnCerrarModal} onPress={() => setModalCompras(false)}>
-              <Text style={styles.btnCerrarText}>Cerrar</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-
       {/* MODAL MONEDERO ELECTRÓNICO */}
       <Modal visible={modalMonedero} transparent animationType="fade" onRequestClose={() => setModalMonedero(false)}>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalCardLarge}>
-            <View style={styles.modalIconBoxBig}>
-              <MaterialIcons name="account-balance-wallet" size={44} color="#137333" />
-            </View>
-            <Text style={styles.modalTitleCenter}>Monedero Electrónico MRI</Text>
-            <Text style={styles.modalSubCenter}>Beneficios exclusivos de lealtad médica</Text>
+          <View style={[styles.modalCardLarge, { maxHeight: "90%" }]}>
+            <ScrollView style={{ width: "100%" }} showsVerticalScrollIndicator={false} contentContainerStyle={{ alignItems: "center", paddingBottom: 8 }}>
+              <View style={styles.modalIconBoxBig}>
+                <MaterialIcons name="account-balance-wallet" size={40} color="#137333" />
+              </View>
+              <Text style={styles.modalTitleCenter}>Monedero Electrónico MRI</Text>
+              <Text style={styles.modalSubCenter}>Beneficios exclusivos de lealtad médica</Text>
 
-            <View style={styles.monederoCardBox}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Text style={styles.monederoPuntosLabel}>PUNTOS ACUMULADOS</Text>
+              <View style={styles.monederoCardBox}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={styles.monederoPuntosLabel}>PUNTOS ACUMULADOS</Text>
+                  <TouchableOpacity
+                    onPress={() => consultarSaldoMicroservicio(curpUsuario, emailUsuario)}
+                    style={{ padding: 4 }}
+                  >
+                    <Ionicons name="refresh" size={16} color="#0056BD" />
+                  </TouchableOpacity>
+                </View>
+                <Text style={styles.monederoPuntosValue}>
+                  {saldoRest?.saldoPuntos ?? dataMonedero?.obtenerMonederoPorCurp?.saldoPuntos ?? 0} pts
+                </Text>
+
+                <View style={styles.monederoDivider} />
+
+                <Text style={styles.monederoPesosLabel}>SALDO DISPONIBLE EN DINERO</Text>
+                <Text style={styles.monederoPesosValue}>
+                  {saldoRest?.saldoPesos ?? dataMonedero?.obtenerMonederoPorCurp?.saldoPesos ?? "$0.00 MXN"}
+                </Text>
+              </View>
+
+              {/* SECCIÓN REGISTRO DE TICKET FÍSICO */}
+              <View style={{ width: '100%', backgroundColor: '#F8FAFC', borderRadius: 12, padding: 14, marginTop: 12, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                <Text style={{ fontSize: 14, fontWeight: '700', color: '#000684', marginBottom: 10 }}>
+                  📄 Registrar Ticket Físico
+                </Text>
+
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 4 }}>
+                  Número de Folio / UUID del Ticket *
+                </Text>
+                <TextInput
+                  style={{ backgroundColor: '#FFF', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 9, fontSize: 13, color: '#0F172A', marginBottom: 10 }}
+                  placeholder="Ej. FOL-12345 o UUID impreso en tu recibo"
+                  placeholderTextColor="#94A3B8"
+                  value={uuidTicketInput}
+                  onChangeText={setUuidTicketInput}
+                  autoCapitalize="characters"
+                />
+
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 4 }}>
+                  Monto Total Pagado (MXN) *
+                </Text>
+                <TextInput
+                  style={{ backgroundColor: '#FFF', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 9, fontSize: 13, color: '#0F172A', marginBottom: 10 }}
+                  placeholder="Ej. 1499.00"
+                  placeholderTextColor="#94A3B8"
+                  value={montoTicketInput}
+                  onChangeText={setMontoTicketInput}
+                  keyboardType="numeric"
+                />
+
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 6 }}>
+                  Foto del Ticket (Opcional pero recomendada)
+                </Text>
+                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+                  <TouchableOpacity
+                    style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', borderRadius: 8, paddingVertical: 9 }}
+                    onPress={() => seleccionarImagenTicket(true)}
+                  >
+                    <Ionicons name="camera-outline" size={16} color="#000684" style={{ marginRight: 6 }} />
+                    <Text style={{ fontSize: 12, fontWeight: '600', color: '#000684' }}>Tomar Foto</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', borderRadius: 8, paddingVertical: 9 }}
+                    onPress={() => seleccionarImagenTicket(false)}
+                  >
+                    <Ionicons name="image-outline" size={16} color="#000684" style={{ marginRight: 6 }} />
+                    <Text style={{ fontSize: 12, fontWeight: '600', color: '#000684' }}>Galería</Text>
+                  </TouchableOpacity>
+                </View>
+
+                {ticketImageUri ? (
+                  <View style={{ marginBottom: 10, alignItems: 'center' }}>
+                    <Image source={{ uri: ticketImageUri }} style={{ width: '100%', height: 130, borderRadius: 8 }} resizeMode="cover" />
+                    <TouchableOpacity onPress={() => setTicketImageUri(null)} style={{ marginTop: 4 }}>
+                      <Text style={{ fontSize: 12, color: '#DC2626', fontWeight: '600' }}>Quitar imagen</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : null}
+
                 <TouchableOpacity
-                  onPress={() => consultarSaldoMicroservicio(curpUsuario, emailUsuario)}
-                  style={{ padding: 4 }}
+                  style={{ backgroundColor: '#137333', borderRadius: 8, paddingVertical: 11, alignItems: 'center' }}
+                  onPress={handleSubirTicket}
+                  disabled={subiendoTicket}
                 >
-                  <Ionicons name="refresh" size={16} color="#0056BD" />
+                  <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 13 }}>
+                    {subiendoTicket ? "Validando ticket..." : "Subir Ticket y Sumar Saldo"}
+                  </Text>
                 </TouchableOpacity>
               </View>
-              <Text style={styles.monederoPuntosValue}>
-                {saldoRest?.saldoPuntos ?? dataMonedero?.obtenerMonederoPorCurp?.saldoPuntos ?? 150} pts
-              </Text>
 
-              <View style={styles.monederoDivider} />
-
-              <Text style={styles.monederoPesosLabel}>SALDO DISPONIBLE EN DINERO</Text>
-              <Text style={styles.monederoPesosValue}>
-                {saldoRest?.saldoPesos ?? dataMonedero?.obtenerMonederoPorCurp?.saldoPesos ?? "$375.00 MXN"}
-              </Text>
-            </View>
-
-            {/* SECCIÓN REGISTRO DE TICKET FÍSICO */}
-            <View style={{ width: '100%', backgroundColor: '#F8FAFC', borderRadius: 12, padding: 12, marginTop: 12 }}>
-              <Text style={{ fontSize: 13, fontWeight: '700', color: '#000684', marginBottom: 6 }}>
-                📄 Acumular Puntos con Ticket
-              </Text>
-              <TextInput
-                style={{ backgroundColor: '#FFF', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 8, fontSize: 13, marginBottom: 8 }}
-                placeholder="UUID o Folio del Ticket impreso"
-                value={uuidTicketInput}
-                onChangeText={setUuidTicketInput}
-                autoCapitalize="characters"
-              />
-              <TextInput
-                style={{ backgroundColor: '#FFF', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 8, fontSize: 13, marginBottom: 8 }}
-                placeholder="Monto de la compra (ej. 1499.00)"
-                value={montoTicketInput}
-                onChangeText={setMontoTicketInput}
-                keyboardType="numeric"
-              />
-              <TouchableOpacity
-                style={{ backgroundColor: '#137333', borderRadius: 8, paddingVertical: 10, alignItems: 'center' }}
-                onPress={handleSubirTicket}
-                disabled={subiendoTicket}
-              >
-                <Text style={{ color: '#FFF', fontWeight: '700', fontSize: 13 }}>
-                  {subiendoTicket ? "Validando ticket..." : "Subir Ticket y Sumar Saldo"}
+              <View style={styles.monederoTip}>
+                <Ionicons name="bulb-outline" size={18} color="#0056BD" style={{ marginRight: 8, marginTop: 1 }} />
+                <Text style={styles.monederoTipText}>
+                  Tu saldo en pesos se acredita al validarse tu ticket en caja y puedes utilizarlo en tus próximos estudios.
                 </Text>
+              </View>
+
+              <TouchableOpacity style={styles.btnCerrarModal} onPress={() => setModalMonedero(false)}>
+                <Text style={styles.btnCerrarText}>Entendido</Text>
               </TouchableOpacity>
-            </View>
-
-            <View style={styles.monederoTip}>
-              <Ionicons name="bulb-outline" size={18} color="#0056BD" style={{ marginRight: 8, marginTop: 1 }} />
-              <Text style={styles.monederoTipText}>
-                Acumula el 5% en Puntos MRI en cada estudio y utilízalo para pagar o aplicar descuentos en tus próximas consultas.
-              </Text>
-            </View>
-
-            <TouchableOpacity style={styles.btnCerrarModal} onPress={() => setModalMonedero(false)}>
-              <Text style={styles.btnCerrarText}>Entendido</Text>
-            </TouchableOpacity>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -440,7 +498,7 @@ const ProfileScreen = () => {
                 </View>
                 <View>
                   <Text style={styles.modalTitle}>Agendar Cita Médica</Text>
-                  <Text style={styles.modalSubtitle}>Microservicio de Salas & Call Center (:8084)</Text>
+                  <Text style={styles.modalSubtitle}>Pre-agenda tu estudio en sucursal</Text>
                 </View>
               </View>
               <TouchableOpacity onPress={() => setModalCitas(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -511,83 +569,32 @@ const ProfileScreen = () => {
                   ))}
                 </ScrollView>
 
-                {/* Estudio Clínico */}
+                {/* Estudio Clínico (Lista por Sucursal, sin texto libre) */}
                 <Text style={styles.citaLabel}>Estudio a Realizar:</Text>
-                <TextInput
-                  style={styles.citaInput}
-                  placeholder="Estudio (ej. Resonancia Magnética de Cráneo)"
-                  value={estudioCita}
-                  onChangeText={setEstudioCita}
-                />
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
-                  {[
-                    "Resonancia Magnética de Cráneo",
-                    "Resonancia de Columna",
-                    "Tomografía Multicorte",
-                    "Mastografía + Ultrasonido",
-                    "Check-Up Integral",
-                    "Química Sanguínea",
-                  ].map((est) => (
-                    <TouchableOpacity
-                      key={est}
-                      style={[styles.citaChipMini, estudioCita === est && styles.citaChipMiniActive]}
-                      onPress={() => setEstudioCita(est)}
-                    >
-                      <Text style={[styles.citaChipMiniText, estudioCita === est && styles.citaChipMiniTextActive]}>
-                        {est}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
+                <TouchableOpacity
+                  style={[styles.citaInput, { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 12 }]}
+                  onPress={() => setModalEstudioCita(true)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={{ fontSize: 14, color: "#0F172A", flex: 1 }} numberOfLines={1}>
+                    {estudioCita || "Selecciona un estudio de esta sucursal"}
+                  </Text>
+                  <Ionicons name="chevron-down" size={18} color="#64748B" />
+                </TouchableOpacity>
 
-                {/* Sala de Atención */}
-                <Text style={styles.citaLabel}>Sala Solicitada:</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
-                  {[
-                    "Sala de Resonancia Magnética 1",
-                    "Sala de Tomografía 1",
-                    "Sala de Ultrasonido y Mastografía",
-                    "Sala de Rayos X Digital",
-                    "Sala de Toma de Muestras",
-                  ].map((sal) => (
-                    <TouchableOpacity
-                      key={sal}
-                      style={[styles.citaChip, salaCita === sal && styles.citaChipActive]}
-                      onPress={() => setSalaCita(sal)}
-                    >
-                      <Text style={[styles.citaChipText, salaCita === sal && styles.citaChipTextActive]}>
-                        {sal}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-
-                {/* Fecha */}
-                <Text style={styles.citaLabel}>Fecha de la Cita (YYYY-MM-DD):</Text>
-                <TextInput
-                  style={styles.citaInput}
-                  placeholder="YYYY-MM-DD (ej. 2026-11-12)"
-                  value={fechaCita}
-                  onChangeText={setFechaCita}
-                />
-                <View style={{ flexDirection: "row", marginBottom: 12 }}>
-                  {[1, 2, 3].map((dias) => {
-                    const d = new Date();
-                    d.setDate(d.getDate() + dias);
-                    const iso = d.toISOString().split("T")[0];
-                    return (
-                      <TouchableOpacity
-                        key={dias}
-                        style={[styles.citaChipMini, fechaCita === iso && styles.citaChipMiniActive, { marginRight: 8 }]}
-                        onPress={() => setFechaCita(iso)}
-                      >
-                        <Text style={[styles.citaChipMiniText, fechaCita === iso && styles.citaChipMiniTextActive]}>
-                          {dias === 1 ? "Mañana" : `En ${dias} días`}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
+                {/* Fecha con Calendario Interactivo */}
+                <Text style={styles.citaLabel}>Fecha de la Cita:</Text>
+                <TouchableOpacity
+                  style={[styles.citaInput, { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 12 }]}
+                  onPress={() => setModalCalendarioCita(true)}
+                  activeOpacity={0.8}
+                >
+                  <View style={{ flexDirection: "row", alignItems: "center" }}>
+                    <Ionicons name="calendar-outline" size={18} color="#000684" style={{ marginRight: 8 }} />
+                    <Text style={{ fontSize: 14, color: "#0F172A", fontWeight: "600" }}>{fechaCita}</Text>
+                  </View>
+                  <Text style={{ fontSize: 12, color: "#0056BD", fontWeight: "600" }}>Elegir en calendario</Text>
+                </TouchableOpacity>
 
                 {/* Horario (06:00 a 22:00) */}
                 <Text style={styles.citaLabel}>Horario Operativo (06:00 a 22:00):</Text>
@@ -609,7 +616,7 @@ const ProfileScreen = () => {
                 <View style={styles.citaNoticeBox}>
                   <Ionicons name="information-circle-outline" size={18} color="#0056BD" style={{ marginRight: 6 }} />
                   <Text style={styles.citaNoticeText}>
-                    Al enviar, se creará tu Pre-Cita con folio CITA-XXXX y estado PENDIENTE. El Call Center validará la sala en el microservicio y confirmará tu cita.
+                    Al enviar, se creará tu Pre-Cita con folio CITA-XXXX y estado PENDIENTE. El Call Center confirmará tu cita.
                   </Text>
                 </View>
 
@@ -664,7 +671,7 @@ const ProfileScreen = () => {
                             </View>
                           </View>
                           <Text style={styles.citaCardEstudio}>{item.estudio}</Text>
-                          <Text style={styles.citaCardSucursal}>📍 {item.sucursal} • {item.sala}</Text>
+                          <Text style={styles.citaCardSucursal}>📍 {item.sucursal}</Text>
                           <View style={styles.citaCardFooter}>
                             <Text style={styles.citaCardFecha}>📅 {item.fechaCita} a las {item.horaCita} hrs</Text>
                           </View>
@@ -691,6 +698,131 @@ const ProfileScreen = () => {
             <TouchableOpacity style={styles.btnCerrarModal} onPress={() => setModalCitas(false)}>
               <Text style={styles.btnCerrarText}>Cerrar</Text>
             </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* MODAL SELECTOR DE ESTUDIO POR SUCURSAL */}
+      <Modal visible={modalEstudioCita} transparent animationType="fade" onRequestClose={() => setModalEstudioCita(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCardLarge, { maxHeight: "70%" }]}>
+            <View style={styles.modalHeaderRow}>
+              <Text style={styles.modalTitle}>Estudios en {sucursalCita.split(" (")[0]}</Text>
+              <TouchableOpacity onPress={() => setModalEstudioCita(false)}>
+                <Ionicons name="close-circle" size={26} color="#94A3B8" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ width: "100%" }}>
+              {estudiosDisponiblesSucursal.map((est) => {
+                const active = estudioCita === est;
+                return (
+                  <TouchableOpacity
+                    key={est}
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      paddingVertical: 12,
+                      paddingHorizontal: 12,
+                      borderRadius: 10,
+                      backgroundColor: active ? "#EFF6FF" : "transparent",
+                      borderBottomWidth: 1,
+                      borderBottomColor: "#F1F5F9",
+                    }}
+                    onPress={() => {
+                      setEstudioCita(est);
+                      setModalEstudioCita(false);
+                    }}
+                  >
+                    <Text style={{ fontSize: 14, color: active ? "#000684" : "#1E293B", fontWeight: active ? "700" : "500", flex: 1 }}>
+                      {est}
+                    </Text>
+                    {active && <Ionicons name="checkmark-circle" size={20} color="#000684" />}
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* MODAL CALENDARIO INTERACTIVO PARA FECHA DE CITA */}
+      <Modal visible={modalCalendarioCita} transparent animationType="fade" onRequestClose={() => setModalCalendarioCita(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCardLarge}>
+            <View style={styles.modalHeaderRow}>
+              <Text style={styles.modalTitle}>Selecciona la Fecha</Text>
+              <TouchableOpacity onPress={() => setModalCalendarioCita(false)}>
+                <Ionicons name="close-circle" size={26} color="#94A3B8" />
+              </TouchableOpacity>
+            </View>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", width: "100%", marginBottom: 12 }}>
+              <TouchableOpacity
+                onPress={() => {
+                  if (calMonth === 0) { setCalMonth(11); setCalYear(calYear - 1); } else { setCalMonth(calMonth - 1); }
+                }}
+                style={{ padding: 8 }}
+              >
+                <Ionicons name="chevron-back" size={22} color="#000684" />
+              </TouchableOpacity>
+              <Text style={{ fontSize: 16, fontWeight: "700", color: "#0F172A" }}>
+                {["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"][calMonth]} {calYear}
+              </Text>
+              <TouchableOpacity
+                onPress={() => {
+                  if (calMonth === 11) { setCalMonth(0); setCalYear(calYear + 1); } else { setCalMonth(calMonth + 1); }
+                }}
+                style={{ padding: 8 }}
+              >
+                <Ionicons name="chevron-forward" size={22} color="#000684" />
+              </TouchableOpacity>
+            </View>
+            <View style={{ flexDirection: "row", width: "100%", justifyContent: "space-around", marginBottom: 6 }}>
+              {["D","L","M","M","J","V","S"].map((d, i) => (
+                <Text key={i} style={{ width: 36, textAlign: "center", fontSize: 12, fontWeight: "700", color: "#64748B" }}>{d}</Text>
+              ))}
+            </View>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", width: "100%" }}>
+              {(() => {
+                const firstDay = new Date(calYear, calMonth, 1).getDay();
+                const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+                const todayIso = new Date().toISOString().split("T")[0];
+                const cells = [];
+                for (let b = 0; b < firstDay; b++) {
+                  cells.push(<View key={`empty-${b}`} style={{ width: "14.28%", height: 38 }} />);
+                }
+                for (let day = 1; day <= daysInMonth; day++) {
+                  const mm = String(calMonth + 1).padStart(2, "0");
+                  const dd = String(day).padStart(2, "0");
+                  const iso = `${calYear}-${mm}-${dd}`;
+                  const isPast = iso < todayIso;
+                  const isSel = fechaCita === iso;
+                  cells.push(
+                    <TouchableOpacity
+                      key={iso}
+                      disabled={isPast}
+                      onPress={() => {
+                        setFechaCita(iso);
+                        setModalCalendarioCita(false);
+                      }}
+                      style={{
+                        width: "14.28%",
+                        height: 38,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        borderRadius: 19,
+                        backgroundColor: isSel ? "#000684" : "transparent",
+                      }}
+                    >
+                      <Text style={{ fontSize: 13, fontWeight: isSel ? "700" : "500", color: isPast ? "#CBD5E1" : isSel ? "#FFFFFF" : "#0F172A" }}>
+                        {day}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                }
+                return cells;
+              })()}
+            </View>
           </View>
         </View>
       </Modal>
@@ -728,7 +860,7 @@ const ProfileScreen = () => {
                 <View>
                   <Text style={styles.walletWidgetLabel}>Monedero Electrónico</Text>
                   <Text style={styles.walletWidgetAmount}>
-                    {dataMonedero?.obtenerMonederoPorCurp?.saldoPesos || "$375.00 MXN"}
+                    {saldoRest?.saldoPesos ?? dataMonedero?.obtenerMonederoPorCurp?.saldoPesos ?? "$0.00 MXN"}
                   </Text>
                 </View>
               </View>
@@ -741,19 +873,6 @@ const ProfileScreen = () => {
             {/* GRUPO 1: MIS ESTUDIOS Y ACTIVIDAD */}
             <Text style={styles.groupHeading}>ACTIVIDAD Y ESTUDIOS</Text>
             <View style={styles.cardGroup}>
-              <TouchableOpacity style={styles.optionRow} onPress={abrirMisCompras} activeOpacity={0.7}>
-                <View style={[styles.iconBox, { backgroundColor: "#EEF2FF" }]}>
-                  <Ionicons name="bag-check-outline" size={22} color="#000684" />
-                </View>
-                <View style={styles.optionContent}>
-                  <Text style={styles.optionTitle}>Mis Compras</Text>
-                  <Text style={styles.optionSub}>Órdenes y paquetes adquiridos</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
-              </TouchableOpacity>
-
-              <View style={styles.groupSeparator} />
-
               <TouchableOpacity style={styles.optionRow} onPress={abrirMonedero} activeOpacity={0.7}>
                 <View style={[styles.iconBox, { backgroundColor: "#E8F8EE" }]}>
                   <Ionicons name="wallet-outline" size={22} color="#137333" />
@@ -799,11 +918,8 @@ const ProfileScreen = () => {
                   <Ionicons name="calendar" size={22} color="#D97706" />
                 </View>
                 <View style={styles.optionContent}>
-                  <Text style={styles.optionTitle}>Agendar Cita & Salas</Text>
-                  <Text style={styles.optionSub}>Pre-agenda tu estudio clínico en el microservicio</Text>
-                </View>
-                <View style={[styles.walletBadgeMini, { backgroundColor: "#FEF3C7" }]}>
-                  <Text style={[styles.walletBadgeMiniText, { color: "#D97706" }]}>SALAS</Text>
+                  <Text style={styles.optionTitle}>Agendar Cita</Text>
+                  <Text style={styles.optionSub}>Pre-agenda tu estudio clínico en sucursal</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
               </TouchableOpacity>
@@ -909,7 +1025,7 @@ const ProfileScreen = () => {
               </View>
               <View style={styles.guestFeatureRow}>
                 <Ionicons name="checkmark-circle" size={18} color="#137333" style={{ marginRight: 10 }} />
-                <Text style={styles.guestFeatureText}>Seguimiento de compras y órdenes médicas</Text>
+                <Text style={styles.guestFeatureText}>Seguimiento de citas y órdenes médicas</Text>
               </View>
             </View>
 

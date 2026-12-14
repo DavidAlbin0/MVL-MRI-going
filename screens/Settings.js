@@ -374,7 +374,7 @@ const Settings = () => {
                 <Ionicons name="wallet-outline" size={22} color="#000684" />
               </View>
               <View style={styles.optionContent}>
-                <Text style={styles.optionTitle}>Monedero, Compras y Citas</Text>
+                <Text style={styles.optionTitle}>Monedero y Citas</Text>
                 <Text style={styles.optionSubtitle}>Consulta tu saldo, citas médicas y tickets</Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color="#94A3B8" />

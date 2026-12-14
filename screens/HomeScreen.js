@@ -101,7 +101,10 @@ const HomeScreen = () => {
   const [cotEmail, setCotEmail] = useState("");
   const [cotCurp, setCotCurp] = useState("");
   const [cotSucursal, setCotSucursal] = useState("Cuernavaca Matriz (Plan de Ayala)");
-  const [cotEstudio, setCotEstudio] = useState("");
+  const [cotEstudiosSel, setCotEstudiosSel] = useState([]);
+  const [cotCatalogo, setCotCatalogo] = useState([]);
+  const [modalListaEstudiosCot, setModalListaEstudiosCot] = useState(false);
+  const [expandedSubCot, setExpandedSubCot] = useState(null);
   const [enviandoCot, setEnviandoCot] = useState(false);
   const [refreshKey, setRefreshKey] = useState(Date.now());
   const [carouselImages, setCarouselImages] = useState([]);
@@ -168,6 +171,44 @@ const HomeScreen = () => {
     }
   };
 
+  const DEFAULT_COT_CATALOGO = [
+    {
+      idProducto: "res-craneo",
+      nombre: "Resonancia Magnética",
+      categoria: "Imagenología",
+      sucursales: ["Cuernavaca Matriz (Plan de Ayala)"],
+      subEstudios: ["Resonancia de Cráneo", "Resonancia de Columna", "Resonancia de Rodilla"],
+    },
+    {
+      idProducto: "tomo",
+      nombre: "Tomografía Multicorte",
+      categoria: "Imagenología",
+      sucursales: ["Cuernavaca Matriz (Plan de Ayala)", "Jiutepec (Plaza Jiutepec)"],
+      subEstudios: [],
+    },
+    {
+      idProducto: "sangre",
+      nombre: "Análisis Clínicos / Sangre",
+      categoria: "Laboratorio",
+      sucursales: ["Cuernavaca Matriz (Plan de Ayala)", "Jiutepec (Plaza Jiutepec)", "Cuautla", "Jojutla"],
+      subEstudios: ["Química Sanguínea", "Biometría Hemática", "Perfil Tiroideo", "Perfil Lipídico", "Examen General de Orina"],
+    },
+    {
+      idProducto: "ultra",
+      nombre: "Ultrasonido Doppler",
+      categoria: "Imagenología",
+      sucursales: ["Cuernavaca Matriz (Plan de Ayala)", "Jiutepec (Plaza Jiutepec)", "Cuautla", "Jojutla"],
+      subEstudios: [],
+    },
+    {
+      idProducto: "masto",
+      nombre: "Mastografía Digital",
+      categoria: "Salud Femenina",
+      sucursales: ["Cuernavaca Matriz (Plan de Ayala)", "Cuautla"],
+      subEstudios: [],
+    },
+  ];
+
   const handleOpenCotizacion = async () => {
     try {
       const rawProfile = await AsyncStorage.getItem("userProfile");
@@ -180,31 +221,48 @@ const HomeScreen = () => {
         if (prof.curp && !cotCurp) setCotCurp(prof.curp);
       }
     } catch (_) {}
+    try {
+      const items = await MriService.getCatalogoEstudios();
+      if (Array.isArray(items) && items.length > 0) {
+        setCotCatalogo(items);
+      } else {
+        setCotCatalogo(DEFAULT_COT_CATALOGO);
+      }
+    } catch (_) {
+      setCotCatalogo(DEFAULT_COT_CATALOGO);
+    }
     setModalCotizacion(true);
   };
 
+  const toggleEstudioCot = (nombreEst) => {
+    setCotEstudiosSel((prev) =>
+      prev.includes(nombreEst) ? prev.filter((x) => x !== nombreEst) : [...prev, nombreEst]
+    );
+  };
+
+  const isDisponibleEnSucursal = (prod, sucursalStr) => {
+    if (!prod?.sucursales || prod.sucursales.length === 0) return true;
+    const shortName = sucursalStr.split(" (")[0].toLowerCase();
+    return prod.sucursales.some((s) => s.toLowerCase().includes(shortName));
+  };
+
   const handleEnviarCotizacionCallCenter = async () => {
-    if (!cotNombre.trim() || !cotTelefono.trim() || !cotEstudio.trim()) {
-      Alert.alert("Datos requeridos", "Por favor ingresa tu nombre, teléfono y el estudio que deseas cotizar.");
+    if (!cotNombre.trim() || !cotTelefono.trim() || cotEstudiosSel.length === 0) {
+      Alert.alert("Datos requeridos", "Por favor ingresa tu nombre, teléfono y selecciona al menos un estudio.");
       return;
     }
     setEnviandoCot(true);
     try {
-      const estudiosArr = cotEstudio
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .slice(0, 3);
       const res = await MriService.solicitarCotizacion({
         pacienteNombre: cotNombre.trim(),
         pacienteTelefono: cotTelefono.trim(),
         pacienteEmail: cotEmail.trim() || "paciente@mrimagen.com",
         pacienteCurp: cotCurp.trim().toUpperCase(),
         sucursal: cotSucursal,
-        estudios: estudiosArr.length > 0 ? estudiosArr : [cotEstudio.trim()],
+        estudios: cotEstudiosSel,
       });
       setModalCotizacion(false);
-      setCotEstudio("");
+      setCotEstudiosSel([]);
       Alert.alert(
         "¡Cotización Enviada!",
         `Folio asignado: ${res?.folio || "COT-MRI"}\n\nNuestro Call Center revisará tu solicitud y se pondrá en contacto contigo a la brevedad.`
@@ -757,9 +815,9 @@ const HomeScreen = () => {
                 />
 
                 <Text style={{ fontSize: 12, fontWeight: "700", color: "#334155", marginTop: 10, marginBottom: 4 }}>
-                  Sucursal de preferencia
+                  Sucursal de preferencia *
                 </Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 4 }}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 6 }}>
                   {[
                     "Cuernavaca Matriz (Plan de Ayala)",
                     "Jiutepec (Plaza Jiutepec)",
@@ -770,7 +828,10 @@ const HomeScreen = () => {
                     return (
                       <TouchableOpacity
                         key={suc}
-                        onPress={() => setCotSucursal(suc)}
+                        onPress={() => {
+                          setCotSucursal(suc);
+                          setCotEstudiosSel([]);
+                        }}
                         style={{
                           paddingHorizontal: 12,
                           paddingVertical: 6,
@@ -788,16 +849,54 @@ const HomeScreen = () => {
                 </ScrollView>
 
                 <Text style={{ fontSize: 12, fontWeight: "700", color: "#334155", marginTop: 10, marginBottom: 4 }}>
-                  Estudio(s) a cotizar *
+                  Estudio(s) a cotizar en {cotSucursal.split(" (")[0]} *
                 </Text>
-                <TextInput
-                  style={{ borderWidth: 1, borderColor: "#CBD5E1", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontSize: 14, color: "#0F172A", backgroundColor: "#F8FAFC", minHeight: 54 }}
-                  placeholder="Ej. Resonancia Magnética de Cráneo, Química Sanguínea"
-                  placeholderTextColor="#94A3B8"
-                  multiline
-                  value={cotEstudio}
-                  onChangeText={setCotEstudio}
-                />
+                <TouchableOpacity
+                  style={{
+                    borderWidth: 1,
+                    borderColor: "#CBD5E1",
+                    borderRadius: 10,
+                    paddingHorizontal: 12,
+                    paddingVertical: 11,
+                    backgroundColor: "#F8FAFC",
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                  }}
+                  onPress={() => setModalListaEstudiosCot(true)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={{ fontSize: 14, color: cotEstudiosSel.length > 0 ? "#0F172A" : "#94A3B8", flex: 1 }}>
+                    {cotEstudiosSel.length > 0
+                      ? `${cotEstudiosSel.length} estudio(s) seleccionado(s)`
+                      : "Toca para elegir estudios disponibles..."}
+                  </Text>
+                  <Ionicons name="list" size={18} color="#000684" />
+                </TouchableOpacity>
+
+                {cotEstudiosSel.length > 0 ? (
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+                    {cotEstudiosSel.map((est) => (
+                      <TouchableOpacity
+                        key={est}
+                        onPress={() => toggleEstudioCot(est)}
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          backgroundColor: "#EFF6FF",
+                          borderColor: "#BFDBFE",
+                          borderWidth: 1,
+                          borderRadius: 14,
+                          paddingHorizontal: 10,
+                          paddingVertical: 4,
+                        }}
+                      >
+                        <Text style={{ fontSize: 12, color: "#000684", fontWeight: "600", marginRight: 4 }}>{est}</Text>
+                        <Ionicons name="close-circle" size={15} color="#000684" />
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                ) : null}
 
                 <TouchableOpacity
                   style={{ backgroundColor: "#000684", borderRadius: 12, paddingVertical: 13, alignItems: "center", marginTop: 16, flexDirection: "row", justifyContent: "center" }}
@@ -811,7 +910,7 @@ const HomeScreen = () => {
                     <>
                       <Ionicons name="send" size={16} color="#FFFFFF" style={{ marginRight: 8 }} />
                       <Text style={{ color: "#FFFFFF", fontWeight: "bold", fontSize: 14 }}>
-                        Enviar al Call Center
+                        Enviar Lista al Call Center
                       </Text>
                     </>
                   )}
@@ -820,17 +919,146 @@ const HomeScreen = () => {
                 <TouchableOpacity
                   style={{ backgroundColor: "#25D366", borderRadius: 12, paddingVertical: 13, alignItems: "center", marginTop: 10, marginBottom: 16, flexDirection: "row", justifyContent: "center" }}
                   onPress={() => {
+                    const listaTxt = cotEstudiosSel.length > 0 ? cotEstudiosSel.join(", ") : "información de estudios";
+                    const msg = `¡Hola! Me gustaría cotizar en *${cotSucursal.split(" (")[0]}* los siguientes estudios: *${listaTxt}*.`;
                     setModalCotizacion(false);
-                    handleWhatsApp();
+                    Linking.openURL(`whatsapp://send?phone=+52 1 777 362 0260&text=${encodeURIComponent(msg)}`).catch(() => {
+                      Linking.openURL(`https://wa.me/5217773620260?text=${encodeURIComponent(msg)}`);
+                    });
                   }}
                   activeOpacity={0.85}
                 >
                   <Ionicons name="logo-whatsapp" size={18} color="#FFFFFF" style={{ marginRight: 8 }} />
                   <Text style={{ color: "#FFFFFF", fontWeight: "bold", fontSize: 14 }}>
-                    Cotizar Directo por WhatsApp
+                    Cotizar Lista por WhatsApp
                   </Text>
                 </TouchableOpacity>
               </ScrollView>
+            </View>
+          </View>
+        </Modal>
+
+        {/* MODAL LISTA DE ESTUDIOS POR SUCURSAL (CON SUB-ESTUDIOS) */}
+        <Modal
+          visible={modalListaEstudiosCot}
+          transparent={true}
+          animationType="slide"
+          onRequestClose={() => setModalListaEstudiosCot(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={[styles.modalSucursalContent, { maxHeight: "82%" }]}>
+              <View style={styles.modalSucursalHeader}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.modalSucursalTitle}>Estudios - {cotSucursal.split(" (")[0]}</Text>
+                  <Text style={styles.modalSucursalSub}>
+                    Selecciona uno o varios estudios para tu cotización
+                  </Text>
+                </View>
+                <TouchableOpacity onPress={() => setModalListaEstudiosCot(false)}>
+                  <Ionicons name="close-circle" size={26} color="#94A3B8" />
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView style={{ paddingHorizontal: 16 }} showsVerticalScrollIndicator={false}>
+                {(cotCatalogo.length > 0 ? cotCatalogo : DEFAULT_COT_CATALOGO).map((prod, idx) => {
+                  const disponible = isDisponibleEnSucursal(prod, cotSucursal);
+                  const hasSubs = Array.isArray(prod.subEstudios) && prod.subEstudios.length > 0;
+                  const prodKey = prod.idProducto || prod.nombre || String(idx);
+                  const isExpanded = expandedSubCot === prodKey;
+                  const isSel = cotEstudiosSel.includes(prod.nombre);
+
+                  return (
+                    <View
+                      key={prodKey}
+                      style={{
+                        borderWidth: 1,
+                        borderColor: disponible ? (isSel ? "#000684" : "#E2E8F0") : "#F1F5F9",
+                        backgroundColor: disponible ? (isSel ? "#EFF6FF" : "#FFFFFF") : "#F8FAFC",
+                        borderRadius: 12,
+                        padding: 12,
+                        marginBottom: 10,
+                        opacity: disponible ? 1 : 0.7,
+                      }}
+                    >
+                      <TouchableOpacity
+                        disabled={!disponible}
+                        onPress={() => {
+                          if (hasSubs) {
+                            setExpandedSubCot(isExpanded ? null : prodKey);
+                          } else {
+                            toggleEstudioCot(prod.nombre);
+                          }
+                        }}
+                        style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}
+                      >
+                        <View style={{ flex: 1, paddingRight: 8 }}>
+                          <Text style={{ fontSize: 14, fontWeight: "700", color: disponible ? "#0F172A" : "#64748B" }}>
+                            {prod.nombre}
+                          </Text>
+                          {!disponible ? (
+                            <Text style={{ fontSize: 11, color: "#DC2626", fontWeight: "600", marginTop: 2 }}>
+                              Solo disponible en: {prod.sucursales.map((s) => s.split(" (")[0]).join(", ")}
+                            </Text>
+                          ) : hasSubs ? (
+                            <Text style={{ fontSize: 11, color: "#0056BD", marginTop: 2 }}>
+                              Toca para ver {prod.subEstudios.length} sub-estudios
+                            </Text>
+                          ) : null}
+                        </View>
+                        {disponible ? (
+                          hasSubs ? (
+                            <Ionicons name={isExpanded ? "chevron-up" : "chevron-down"} size={20} color="#000684" />
+                          ) : (
+                            <Ionicons name={isSel ? "checkbox" : "square-outline"} size={22} color={isSel ? "#000684" : "#94A3B8"} />
+                          )
+                        ) : (
+                          <Ionicons name="lock-closed-outline" size={18} color="#94A3B8" />
+                        )}
+                      </TouchableOpacity>
+
+                      {disponible && hasSubs && isExpanded ? (
+                        <View style={{ marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: "#E2E8F0" }}>
+                          {prod.subEstudios.map((sub) => {
+                            const subSelected = cotEstudiosSel.includes(sub);
+                            return (
+                              <TouchableOpacity
+                                key={sub}
+                                onPress={() => toggleEstudioCot(sub)}
+                                style={{
+                                  flexDirection: "row",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                  paddingVertical: 8,
+                                  paddingHorizontal: 8,
+                                  borderRadius: 8,
+                                  backgroundColor: subSelected ? "#DBEAFE" : "transparent",
+                                  marginBottom: 4,
+                                }}
+                              >
+                                <Text style={{ fontSize: 13, color: "#1E293B", fontWeight: subSelected ? "700" : "500" }}>
+                                  • {sub}
+                                </Text>
+                                <Ionicons name={subSelected ? "checkbox" : "square-outline"} size={20} color={subSelected ? "#000684" : "#94A3B8"} />
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </View>
+                      ) : null}
+                    </View>
+                  );
+                })}
+              </ScrollView>
+
+              <View style={{ padding: 16 }}>
+                <TouchableOpacity
+                  style={{ backgroundColor: "#000684", borderRadius: 12, paddingVertical: 12, alignItems: "center" }}
+                  onPress={() => setModalListaEstudiosCot(false)}
+                >
+                  <Text style={{ color: "#FFFFFF", fontWeight: "bold", fontSize: 14 }}>
+                    Confirmar Selección ({cotEstudiosSel.length})
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
         </Modal>

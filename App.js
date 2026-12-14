@@ -280,6 +280,7 @@ function App() {
       try {
         const storedToken = await AsyncStorage.getItem("token");
         setUserToken(storedToken);
+        MriService.setAuthToken(storedToken);
       } catch (err) {
         console.log("Error al consultar token de sesion:", err);
       }

@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export const getBaseHost = () => {
   return '213.218.240.167';
@@ -23,16 +24,23 @@ export const setAuthToken = (token) => {
   userToken = token;
 };
 
-const requestInterceptor = (headers = {}) => {
-  if (userToken) {
-    headers['Authorization'] = `Bearer ${userToken}`;
+const requestInterceptor = async (headers = {}) => {
+  let token = userToken;
+  if (!token) {
+    try {
+      token = await AsyncStorage.getItem('token');
+      if (token) userToken = token;
+    } catch (_) {}
+  }
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
   }
   return headers;
 };
 
 export const apiClient = {
   get: async (url, config = {}) => {
-    const headers = requestInterceptor({
+    const headers = await requestInterceptor({
       'Accept': 'application/json',
       ...(config.headers || {}),
     });
@@ -62,7 +70,7 @@ export const apiClient = {
       ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
       ...(config.headers || {}),
     };
-    const headers = requestInterceptor(defaultHeaders);
+    const headers = await requestInterceptor(defaultHeaders);
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), config.timeout || 10000);
     let res;
