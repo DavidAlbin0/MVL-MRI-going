@@ -402,13 +402,13 @@ const HomeScreen = () => {
     const connector = imageUrl.includes('?') ? '&' : '?';
     const sliderWidth = Dimensions.get("window").width - 32;
     return (
-      <View style={{ width: sliderWidth, borderRadius: 16, overflow: "hidden" }}>
+      <View style={{ width: sliderWidth, height: sliderWidth * 0.46, borderRadius: 16, overflow: "hidden", backgroundColor: "#FFFFFF" }}>
         <Image
           source={{ uri: `${imageUrl}${connector}${refreshKey}` }}
           style={{
-            height: sliderWidth * 0.46,
-            width: sliderWidth,
-            resizeMode: "cover",
+            height: "100%",
+            width: "100%",
+            resizeMode: "contain",
             borderRadius: 16,
           }}
         />
@@ -1329,6 +1329,8 @@ const styles = StyleSheet.create({
 
   // PINES PERSONALIZADOS CON LOGO MRI
   mriPinWrapper: {
+    width: 48,
+    height: 54,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1336,9 +1338,9 @@ const styles = StyleSheet.create({
     transform: [{ scale: 1.15 }],
   },
   mriPinBadge: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: "#FFFFFF",
     borderWidth: 2,
     borderColor: "#000684",
@@ -1356,8 +1358,8 @@ const styles = StyleSheet.create({
     borderWidth: 2.5,
   },
   mriPinImg: {
-    width: 25,
-    height: 25,
+    width: 30,
+    height: 30,
   },
   mriPinPointer: {
     width: 0,

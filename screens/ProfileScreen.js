@@ -382,7 +382,7 @@ const ProfileScreen = () => {
 
               <View style={styles.monederoCardBox}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Text style={styles.monederoPuntosLabel}>PUNTOS ACUMULADOS</Text>
+                  <Text style={styles.monederoPesosLabel}>SALDO DISPONIBLE EN DINERO</Text>
                   <TouchableOpacity
                     onPress={() => consultarSaldoMicroservicio(curpUsuario, emailUsuario)}
                     style={{ padding: 4 }}
@@ -390,13 +390,6 @@ const ProfileScreen = () => {
                     <Ionicons name="refresh" size={16} color="#0056BD" />
                   </TouchableOpacity>
                 </View>
-                <Text style={styles.monederoPuntosValue}>
-                  {saldoRest?.saldoPuntos ?? dataMonedero?.obtenerMonederoPorCurp?.saldoPuntos ?? 0} pts
-                </Text>
-
-                <View style={styles.monederoDivider} />
-
-                <Text style={styles.monederoPesosLabel}>SALDO DISPONIBLE EN DINERO</Text>
                 <Text style={styles.monederoPesosValue}>
                   {saldoRest?.saldoPesos ?? dataMonedero?.obtenerMonederoPorCurp?.saldoPesos ?? "$0.00 MXN"}
                 </Text>
@@ -479,7 +472,10 @@ const ProfileScreen = () => {
                 </Text>
               </View>
 
-              <TouchableOpacity style={styles.btnCerrarModal} onPress={() => setModalMonedero(false)}>
+              <TouchableOpacity
+                style={[styles.btnCerrarModal, { width: '100%', paddingVertical: 13 }]}
+                onPress={() => setModalMonedero(false)}
+              >
                 <Text style={styles.btnCerrarText}>Entendido</Text>
               </TouchableOpacity>
             </ScrollView>
@@ -658,28 +654,99 @@ const ProfileScreen = () => {
                     renderItem={({ item }) => {
                       const isPendiente = item.estado === "PENDIENTE";
                       const isConfirmada = item.estado === "CONFIRMADA";
+                      const isCancelada = item.estado === "CANCELADA";
                       const badgeColor = isConfirmada ? "#10B981" : isPendiente ? "#F59E0B" : "#EF4444";
                       const badgeBg = isConfirmada ? "#D1FAE5" : isPendiente ? "#FEF3C7" : "#FEE2E2";
 
+                      let caducidadLabel = null;
+                      let caducada = false;
+                      if ((isConfirmada || isCancelada) && item.fechaCita) {
+                        const horaStr = (item.horaCita || "23:59").slice(0, 5);
+                        const targetDate = new Date(`${item.fechaCita}T${horaStr}:00`);
+                        if (!isNaN(targetDate.getTime())) {
+                          const diffMs = targetDate.getTime() - Date.now();
+                          if (diffMs <= 0 || isCancelada) {
+                            caducada = diffMs <= 0;
+                            if (diffMs <= 0) {
+                              caducidadLabel = "Caducada";
+                            } else {
+                              const totalMins = Math.floor(diffMs / 60000);
+                              const dias = Math.floor(totalMins / (60 * 24));
+                              const horas = Math.floor((totalMins % (60 * 24)) / 60);
+                              const mins = totalMins % 60;
+                              caducidadLabel = dias > 0
+                                ? `Caduca en ${dias}d ${horas}h`
+                                : `Caduca en ${horas}h ${mins}m`;
+                            }
+                          } else {
+                            const totalMins = Math.floor(diffMs / 60000);
+                            const dias = Math.floor(totalMins / (60 * 24));
+                            const horas = Math.floor((totalMins % (60 * 24)) / 60);
+                            const mins = totalMins % 60;
+                            caducidadLabel = dias > 0
+                              ? `Caduca en ${dias}d ${horas}h`
+                              : `Caduca en ${horas}h ${mins}m`;
+                          }
+                        }
+                      }
+
+                      const estadoVisual = isCancelada ? "RECHAZADA" : (item.estado || "PENDIENTE");
+                      const motivoDetalle = item.motivoCancelacion || item.notasCallCenter;
+
                       return (
-                        <View style={styles.citaCardItem}>
+                        <TouchableOpacity
+                          activeOpacity={0.8}
+                          style={styles.citaCardItem}
+                          onPress={() => {
+                            Alert.alert(
+                              `Pre-Cita ${item.folioCita || "CITA-MRI"} (${estadoVisual})`,
+                              `Estudio: ${item.estudio}\nSucursal: ${item.sucursal}\nFecha: ${item.fechaCita} a las ${item.horaCita} hrs\n\n` +
+                              (motivoDetalle
+                                ? `Motivo / Nota: ${motivoDetalle}`
+                                : isPendiente
+                                  ? "Tu solicitud sigue en espera de confirmación por parte de Call Center."
+                                  : "Sin observaciones adicionales registradas.")
+                            );
+                          }}
+                        >
                           <View style={styles.citaCardHeader}>
                             <Text style={styles.citaCardFolio}>Folio: {item.folioCita || "CITA-MRI"}</Text>
                             <View style={[styles.citaStatusBadge, { backgroundColor: badgeBg }]}>
                               <Text style={[styles.citaStatusBadgeText, { color: badgeColor }]}>
-                                {item.estado || "PENDIENTE"}
+                                {estadoVisual}
                               </Text>
                             </View>
                           </View>
                           <Text style={styles.citaCardEstudio}>{item.estudio}</Text>
                           <Text style={styles.citaCardSucursal}>📍 {item.sucursal}</Text>
-                          <View style={styles.citaCardFooter}>
+                          <View style={[styles.citaCardFooter, { flexDirection: "row", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }]}>
                             <Text style={styles.citaCardFecha}>📅 {item.fechaCita} a las {item.horaCita} hrs</Text>
+                            {caducidadLabel ? (
+                              <View style={{
+                                paddingHorizontal: 8,
+                                paddingVertical: 3,
+                                borderRadius: 6,
+                                backgroundColor: caducada ? "#FEE2E2" : "#DBEAFE",
+                              }}>
+                                <Text style={{
+                                  fontSize: 11,
+                                  fontWeight: "700",
+                                  color: caducada ? "#DC2626" : "#1D4ED8",
+                                }}>
+                                  ⏱ {caducidadLabel}
+                                </Text>
+                              </View>
+                            ) : null}
                           </View>
-                          {item.notasCallCenter ? (
-                            <Text style={styles.citaCardNotas}>Nota: {item.notasCallCenter}</Text>
+                          {motivoDetalle ? (
+                            <Text style={styles.citaCardNotas}>
+                              {isCancelada ? "Motivo: " : "Nota: "}{motivoDetalle}
+                            </Text>
                           ) : null}
-                        </View>
+                          <Text style={{ fontSize: 11, color: "#64748B", marginTop: 4 }}>
+                            Toca para ver detalles
+                          </Text>
+                        </TouchableOpacity>
                       );
                     }}
                     style={{ width: "100%" }}
@@ -880,7 +947,7 @@ const ProfileScreen = () => {
                 </View>
                 <View style={styles.optionContent}>
                   <Text style={styles.optionTitle}>Monedero Electrónico MRI</Text>
-                  <Text style={styles.optionSub}>Puntos y saldo acumulable para pagar</Text>
+                  <Text style={styles.optionSub}>Saldo acumulable para tus estudios</Text>
                 </View>
                 <View style={styles.walletBadgeMini}>
                   <Text style={styles.walletBadgeMiniText}>ACTIVO</Text>
@@ -1022,7 +1089,7 @@ const ProfileScreen = () => {
               </View>
               <View style={styles.guestFeatureRow}>
                 <Ionicons name="checkmark-circle" size={18} color="#137333" style={{ marginRight: 10 }} />
-                <Text style={styles.guestFeatureText}>Monedero electrónico con puntos y descuentos</Text>
+                <Text style={styles.guestFeatureText}>Monedero electrónico con saldo y descuentos</Text>
               </View>
               <View style={styles.guestFeatureRow}>
                 <Ionicons name="checkmark-circle" size={18} color="#137333" style={{ marginRight: 10 }} />

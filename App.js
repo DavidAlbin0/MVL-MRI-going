@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Platform, StyleSheet, Text, View } from "react-native";
 import { Image as ExpoImage } from "expo-image";
 import { NavigationContainer } from "@react-navigation/native";
 import { createStackNavigator } from "@react-navigation/stack";
@@ -34,6 +34,7 @@ import PromoDesc from "./screens/PromoDesc";
 import RestablecerContra from "./screens/RestablecerContra";
 import SucursalesScreen from "./screens/SucursalesScreen";
 import * as Notifications from "expo-notifications";
+import Constants from "expo-constants";
 import MriService from "./services/mriApi";
 
 Notifications.setNotificationHandler({
@@ -273,7 +274,7 @@ function App() {
 
   useEffect(() => {
     registerForPushNotificationsAsync();
-  }, []);
+  }, [userToken]);
 
   useEffect(() => {
     const checkToken = async () => {
@@ -292,6 +293,14 @@ function App() {
 
   const registerForPushNotificationsAsync = async () => {
     try {
+      if (Platform.OS === "android") {
+        await Notifications.setNotificationChannelAsync("default", {
+          name: "MRI Imagen Médica",
+          importance: Notifications.AndroidImportance.MAX,
+          vibrationPattern: [0, 250, 250, 250],
+          lightColor: "#000684",
+        });
+      }
       const { status: existingStatus } = await Notifications.getPermissionsAsync();
       let finalStatus = existingStatus;
       if (existingStatus !== "granted") {
@@ -301,11 +310,26 @@ function App() {
       if (finalStatus !== "granted") {
         return;
       }
-      const tokenData = await Notifications.getExpoPushTokenAsync();
+      const projectId =
+        Constants?.expoConfig?.extra?.eas?.projectId ??
+        Constants?.easConfig?.projectId ??
+        "ad72bbf5-6dfb-4741-9d9e-5abed7df6917";
+      const tokenData = await Notifications.getExpoPushTokenAsync({ projectId });
       console.log("Expo Push Token:", tokenData.data);
-      // Registrar el token en el microservicio de Notificaciones NestJS
-      const tokenSesion = await AsyncStorage.getItem("token");
-      MriService.registrarExpoToken(tokenSesion || "dispositivo-mri", tokenData.data);
+      // Asociar el Expo Push Token con el correo del paciente para notificaciones personalizadas (ej. citas)
+      let userId = "dispositivo-mri";
+      try {
+        const rawProfile = await AsyncStorage.getItem("userProfile");
+        if (rawProfile) {
+          const prof = JSON.parse(rawProfile);
+          if (prof?.email) userId = String(prof.email).trim().toLowerCase();
+          else if (prof?.curp) userId = String(prof.curp).trim().toUpperCase();
+        } else {
+          const tokenSesion = await AsyncStorage.getItem("token");
+          if (tokenSesion) userId = tokenSesion;
+        }
+      } catch (_) {}
+      MriService.registrarExpoToken(userId, tokenData.data);
     } catch (err) {
       console.log("Notificaciones no configuradas en entorno local:", err.message);
     }

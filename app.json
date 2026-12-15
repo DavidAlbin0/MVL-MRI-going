@@ -48,7 +48,14 @@
           }
         }
       ],
-      "expo-font"
+      "expo-font",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/logos/cuadradoiver.png",
+          "color": "#000684"
+        }
+      ]
     ],
     "web": {
       "favicon": "./assets/logos/cuadradoiver.png"

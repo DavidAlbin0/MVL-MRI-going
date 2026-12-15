@@ -408,27 +408,12 @@ const PromoDesc = () => {
                   </View>
                 </View>
 
-                {/* CUPÓN DE DESCUENTO CON ACCIÓN DE COPIA */}
+                {/* CUPÓN DE DESCUENTO */}
                 <View style={styles.couponRow}>
                   <View style={styles.couponBox}>
                     <Ionicons name="pricetag" size={14} color="#000684" style={{ marginRight: 5 }} />
                     <Text style={styles.couponCodeText}>{promo.code}</Text>
                   </View>
-                  <TouchableOpacity
-                    style={styles.copyButton}
-                    onPress={() => handleCopyCode(promo.code)}
-                    activeOpacity={0.7}
-                  >
-                    <Ionicons
-                      name={copiedCode === promo.code ? 'checkmark' : 'copy-outline'}
-                      size={14}
-                      color="#000684"
-                      style={{ marginRight: 4 }}
-                    />
-                    <Text style={styles.copyButtonText}>
-                      {copiedCode === promo.code ? '¡Copiado!' : 'Copiar Cupón'}
-                    </Text>
-                  </TouchableOpacity>
                 </View>
 
                 {/* BOTONES DE ACCIÓN */}
@@ -560,24 +545,10 @@ const PromoDesc = () => {
 
                 {/* CUPÓN DE DESCUENTO */}
                 <View style={styles.modalCouponContainer}>
-                  <View>
+                  <View style={{ flex: 1 }}>
                     <Text style={styles.modalCouponLabel}>CÓDIGO DE PROMOCIÓN</Text>
                     <Text style={styles.modalCouponCode}>{selectedPromo.code}</Text>
                   </View>
-                  <TouchableOpacity
-                    style={styles.modalCopyBtn}
-                    onPress={() => handleCopyCode(selectedPromo.code)}
-                  >
-                    <Ionicons
-                      name={copiedCode === selectedPromo.code ? 'checkmark-circle' : 'copy'}
-                      size={16}
-                      color="#000684"
-                      style={{ marginRight: 6 }}
-                    />
-                    <Text style={styles.modalCopyBtnText}>
-                      {copiedCode === selectedPromo.code ? '¡Copiado!' : 'Copiar'}
-                    </Text>
-                  </TouchableOpacity>
                 </View>
 
                 {/* BOTÓN OBTENER CÓDIGO ÚNICO DE 16 DÍGITOS */}
@@ -593,7 +564,7 @@ const PromoDesc = () => {
                     <>
                       <Ionicons name="barcode-outline" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
                       <Text style={styles.btnGenerarCodigoText}>
-                        Obtener Código Único (16 Dígitos) / Redimir
+                        Obtener Código Único (16 Dígitos)
                       </Text>
                     </>
                   )}
@@ -1499,13 +1470,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#0056BD',
     paddingVertical: 14,
+    paddingHorizontal: 14,
     borderRadius: 12,
     marginBottom: 10,
+    width: '100%',
   },
   btnGenerarCodigoText: {
     color: '#FFFFFF',
     fontWeight: '700',
     fontSize: 14,
+    flexShrink: 1,
+    textAlign: 'center',
   },
   modalCodigoCard: {
     backgroundColor: '#FFFFFF',
@@ -1534,15 +1509,17 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: '#000684',
     borderRadius: 14,
-    paddingVertical: 16,
-    paddingHorizontal: 20,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
     marginVertical: 10,
+    maxWidth: '100%',
+    alignItems: 'center',
   },
   codigoTextBig: {
-    fontSize: 24,
+    fontSize: 20,
     fontWeight: '900',
     color: '#000684',
-    letterSpacing: 2,
+    letterSpacing: 1.5,
     fontFamily: 'monospace',
   },
   codigoPacienteInfo: {
