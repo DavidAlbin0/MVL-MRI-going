@@ -369,7 +369,7 @@ function App() {
               return <Ionicons name={iconName} size={22} color={color} />;
             },
             headerShown: false,
-            tabBarActiveTintColor: "#000066",
+            tabBarActiveTintColor: "#000684",
             tabBarInactiveTintColor: "#64748B",
             tabBarStyle: {
               height: 58,

@@ -86,7 +86,7 @@ export default function SucursalesScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#000066" />
+      <StatusBar barStyle="light-content" backgroundColor="#000684" />
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Nuestras Sucursales</Text>
@@ -135,7 +135,7 @@ export default function SucursalesScreen() {
 
             {/* Dirección */}
             <View style={styles.infoRow}>
-              <Ionicons name="location-sharp" size={18} color="#000066" style={styles.infoIcon} />
+              <Ionicons name="location-sharp" size={18} color="#000684" style={styles.infoIcon} />
               <Text style={styles.infoText}>{branch.address}</Text>
             </View>
 
@@ -180,7 +180,7 @@ export default function SucursalesScreen() {
                 onPress={() => handleLlamar(branch.phone)}
                 activeOpacity={0.8}
               >
-                <Ionicons name="call-outline" size={15} color="#000066" />
+                <Ionicons name="call-outline" size={15} color="#000684" />
               </TouchableOpacity>
             </View>
           </View>
@@ -188,7 +188,7 @@ export default function SucursalesScreen() {
 
         {/* Central de informes footer banner */}
         <View style={styles.centralBanner}>
-          <Ionicons name="headset" size={26} color="#000066" style={{ marginRight: 12 }} />
+          <Ionicons name="headset" size={26} color="#000684" style={{ marginRight: 12 }} />
           <View style={{ flex: 1 }}>
             <Text style={styles.centralTitle}>Central de Citas y Estudios</Text>
             <Text style={styles.centralSub}>Llámanos al 777 362 0260 o escribe vía WhatsApp para cotizaciones inmediatas.</Text>
@@ -205,7 +205,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#F8FAFC",
   },
   header: {
-    backgroundColor: "#000066",
+    backgroundColor: "#000684",
     paddingTop: 16,
     paddingBottom: 20,
     paddingHorizontal: 20,
@@ -243,8 +243,8 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   filterPillActive: {
-    backgroundColor: "#000066",
-    borderColor: "#000066",
+    backgroundColor: "#000684",
+    borderColor: "#000684",
   },
   filterPillText: {
     fontSize: 13,
@@ -337,7 +337,7 @@ const styles = StyleSheet.create({
   },
   btnMaps: {
     flex: 1,
-    backgroundColor: "#000066",
+    backgroundColor: "#000684",
   },
   btnWhatsapp: {
     flex: 1,

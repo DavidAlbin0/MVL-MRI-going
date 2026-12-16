@@ -269,8 +269,9 @@ const AllProducts = () => {
                   onPress={() => handleOpenInfo(service.url)}
                   activeOpacity={0.8}
                 >
-                  <Text style={styles.infoButtonText}>Más información</Text>
-                  <Ionicons name="open-outline" size={13} color="#FFFFFF" style={{ marginLeft: 4 }} />
+                  <Text style={styles.infoButtonText} numberOfLines={1} adjustsFontSizeToFit>
+                    Más información
+                  </Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
